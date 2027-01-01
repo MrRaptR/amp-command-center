@@ -190,6 +190,48 @@ function renderMainBody() {
   }
 }
 
+async function switchOperatingMode(nextMode) {
+  if (!isAdmin() || state.mode === nextMode) return true;
+  try {
+    const res = await api.switchAmpMode(nextMode);
+    state.mode = res.mode;
+    state.baseMode = res.baseMode || state.baseMode;
+    state.isDemoOverride = Boolean(res.isDemoOverride);
+    if (typeof res.ampConfigured === 'boolean') state.ampConfigured = res.ampConfigured;
+    state.drawerInstanceId = null;
+    state.files.instanceId = null;
+    state.files.dir = '';
+    state.files.selectedPath = null;
+    state.files.entries = [];
+    state.plugins.instanceId = null;
+    state.plugins.installed = [];
+    state.plugins.workshop.items = [];
+    state.plugins.workshop.addedIds = [];
+    state.analytics.selectedInstanceId = null;
+    await refreshInstances();
+    if (state.activeTab === 'files' && state.instances[0]) {
+      await loadFileDirectory(state.instances[0].id, '');
+    } else if (state.activeTab === 'plugins') {
+      await initPluginsView();
+    } else if (state.activeTab === 'analytics') {
+      await loadAnalytics();
+    } else if (state.activeTab === 'accounts') {
+      await loadAccountsData();
+    }
+    toast(
+      nextMode === 'demo'
+        ? 'Demo Sandbox enabled for your session — live AMP servers & other users are unaffected.'
+        : 'Switched back to Live AMP Webserver.',
+      'ok'
+    );
+    render();
+    return true;
+  } catch (err) {
+    toast(err.message, 'error');
+    return false;
+  }
+}
+
 function render() {
   const app = document.getElementById('app');
   if (!app) return;
@@ -201,6 +243,19 @@ function render() {
       onLogin: async (res) => {
         state.user = res.user;
         state.mode = res.mode || state.mode;
+        state.baseMode = res.baseMode || state.mode;
+        state.isDemoOverride = Boolean(res.isDemoOverride);
+        state.ampConfigured = Boolean(res.ampConfigured || state.baseMode === 'live');
+        try {
+          const me = await api.me();
+          state.mode = me.mode || state.mode;
+          state.baseMode = me.baseMode || state.mode;
+          state.isDemoOverride = Boolean(me.isDemoOverride);
+          state.ampConfigured = Boolean(me.ampConfigured || state.baseMode === 'live');
+          state.ampStatus = me.ampStatus || state.ampStatus;
+        } catch {
+          /* ignore */
+        }
         state.activeTab = 'instances';
         await refreshInstances();
         startPolling();
@@ -265,10 +320,16 @@ function render() {
           <div class="conn-card">
             <div class="conn-row">
               <strong style="font-size:0.78rem">AMP Backend</strong>
-              <span class="badge ${state.mode === 'live' ? 'badge-running' : 'badge-info'}">${state.mode === 'live' ? 'Live' : 'Demo'}</span>
+              <span class="badge ${state.mode === 'live' ? 'badge-running' : 'badge-starting'}">${state.mode === 'live' ? 'Live' : 'Demo'}</span>
             </div>
             <div style="color:var(--text-muted);font-size:0.73rem;margin-bottom:${isAdmin() ? '8px' : '0'}">
-              ${state.mode === 'live' ? 'Proxying live CubeCoders AMP API.' : 'Running simulated AMP sandbox.'}
+              ${
+                state.mode === 'live'
+                  ? 'Proxying live CubeCoders AMP API.'
+                  : state.isDemoOverride
+                    ? 'Admin Demo Sandbox (only your session).'
+                    : 'Running simulated AMP sandbox.'
+              }
             </div>
             ${
               isAdmin()
@@ -311,8 +372,23 @@ function render() {
             </div>
           </div>
           <div class="topbar-right">
-            ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting" title="Connected to the testing branch">TESTING</span>` : ''}
-            ${isAdmin() ? `<button type="button" class="btn btn-sm" id="topbar-amp-btn">${icon('plug', 'icon-sm')} ${state.mode === 'live' ? 'Live AMP' : 'Connect AMP'}</button>` : ''}
+            ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting topbar-env-badge" title="Connected to the testing branch">TESTING</span>` : ''}
+            ${
+              isAdmin()
+                ? `<label class="mode-switch ${state.mode === 'demo' ? 'is-demo' : 'is-live'}" title="${
+                    state.mode === 'demo'
+                      ? 'Demo Sandbox active (your session only) — click to switch back to Live AMP'
+                      : 'Live AMP active — click to switch to Demo Sandbox (your session only)'
+                  }">
+                     <input type="checkbox" role="switch" id="topbar-mode-toggle" class="mode-switch-input" switch ${state.mode === 'demo' ? 'checked' : ''} aria-checked="${state.mode === 'demo'}" aria-label="Toggle Demo Sandbox mode" />
+                     <span class="mode-switch-track" aria-hidden="true">
+                       <span class="mode-switch-thumb"></span>
+                     </span>
+                     <span class="mode-switch-label">${state.mode === 'demo' ? 'Demo' : 'Live'}</span>
+                   </label>
+                   <button type="button" class="btn btn-sm" id="topbar-amp-btn" title="${state.mode === 'live' ? 'Live AMP Connection Settings' : 'Connect AMP'}" aria-label="${state.mode === 'live' ? 'Live AMP Connection Settings' : 'Connect AMP'}">${icon('plug', 'icon-sm')} <span class="topbar-amp-label">${state.mode === 'live' ? 'Live AMP' : 'Connect AMP'}</span></button>`
+                : ''
+            }
             <button type="button" class="btn btn-ghost btn-icon" id="topbar-theme-btn" type="button" aria-label="Toggle color theme">
               ${icon(theme === 'dark' ? 'sun' : 'moon')}
             </button>
@@ -324,6 +400,18 @@ function render() {
     </div>
     <div id="drawer-root"></div>
   `;
+
+  if (isAdmin() && state.mode === 'demo' && (state.isDemoOverride || state.ampConfigured)) {
+    const mainEl = app.querySelector('#main-content');
+    if (mainEl) {
+      const bar = document.createElement('div');
+      bar.className = 'info-banner warn';
+      bar.style.cssText = 'margin:14px 20px 0;justify-content:space-between;flex-wrap:wrap';
+      bar.innerHTML = `<span>${icon('shield', 'icon-sm')} <strong>Demo Sandbox Mode:</strong> Changes stay in the sandbox for your session only — live AMP servers and other users are unaffected.</span>
+        <button type="button" class="btn btn-sm btn-primary" data-mode-switch="live">Switch Back to Live AMP</button>`;
+      mainEl.parentNode.insertBefore(bar, mainEl);
+    }
+  }
 
   app.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.onclick = () => switchTab(btn.dataset.tab);
@@ -355,6 +443,16 @@ function render() {
 
   const openCfg = () =>
     openAmpConfigModal(async () => {
+      try {
+        const me = await api.me();
+        state.mode = me.mode || state.mode;
+        state.baseMode = me.baseMode || state.mode;
+        state.isDemoOverride = Boolean(me.isDemoOverride);
+        state.ampConfigured = Boolean(me.ampConfigured || state.baseMode === 'live');
+        state.ampStatus = me.ampStatus || state.ampStatus;
+      } catch {
+        /* ignore */
+      }
       await refreshInstances();
       if (state.activeTab === 'analytics') await loadAnalytics();
       if (state.activeTab === 'files' && state.instances[0]) {
@@ -362,6 +460,23 @@ function render() {
       }
       render();
     });
+
+  app.querySelector('#topbar-mode-toggle')?.addEventListener('change', async (e) => {
+    const input = e.currentTarget;
+    const nextMode = input.checked ? 'demo' : 'live';
+    input.disabled = true;
+    input.setAttribute('aria-checked', String(input.checked));
+    const ok = await switchOperatingMode(nextMode);
+    if (!ok) {
+      input.checked = state.mode === 'demo';
+      input.setAttribute('aria-checked', String(input.checked));
+      input.disabled = false;
+    }
+  });
+
+  app.querySelectorAll('[data-mode-switch]').forEach((btn) => {
+    btn.onclick = () => switchOperatingMode(btn.dataset.modeSwitch);
+  });
 
   app.querySelector('#sidebar-amp-cfg')?.addEventListener('click', openCfg);
   app.querySelector('#topbar-amp-btn')?.addEventListener('click', openCfg);
@@ -403,6 +518,9 @@ async function init() {
     const me = await api.me();
     state.user = me.user;
     state.mode = me.mode || 'demo';
+    state.baseMode = me.baseMode || state.mode;
+    state.isDemoOverride = Boolean(me.isDemoOverride);
+    state.ampConfigured = Boolean(me.ampConfigured || state.baseMode === 'live');
     state.ampStatus = me.ampStatus || 'unconfigured';
     if (state.user) {
       await refreshInstances();
@@ -415,3 +533,4 @@ async function init() {
 }
 
 init();
+

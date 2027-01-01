@@ -115,13 +115,6 @@ export async function openAmpConfigModal(onSaved) {
       </div>
       <form id="amp-cfg-form">
         <div class="field">
-          <label for="amp-mode">Operating Mode</label>
-          <select class="select" id="amp-mode">
-            <option value="demo" ${cfg.mode === 'demo' ? 'selected' : ''}>Demo Sandbox (Simulated Fleet &amp; Files)</option>
-            <option value="live" ${cfg.mode === 'live' ? 'selected' : ''}>Live AMP Webserver (CubeCoders AMP API)</option>
-          </select>
-        </div>
-        <div class="field">
           <label for="amp-url">AMP ADS Webserver URL</label>
           <input class="input" id="amp-url" type="url" value="${esc(cfg.baseUrl)}" placeholder="https://domain.com" />
         </div>
@@ -145,7 +138,7 @@ export async function openAmpConfigModal(onSaved) {
         </label>
       </form>
       <p style="font-size:0.78rem;color:var(--text-muted);margin:14px 0 0">
-        Credentials are kept strictly on the backend server. Editor and Viewer accounts never see your AMP password or session token.
+        Credentials are kept strictly on the backend server. Editor and Viewer accounts never see your AMP password or session token. Use the <strong>Live / Demo</strong> slider toggle in the top-right bar to test in Demo Sandbox without affecting live servers or other users.
       </p>
     `,
     footHtml: `
@@ -189,13 +182,9 @@ export async function openAmpConfigModal(onSaved) {
         e.preventDefault();
         errBox.style.display = 'none';
         try {
-          const mode = d.querySelector('#amp-mode').value;
           const baseUrl = d.querySelector('#amp-url').value.trim();
           const username = d.querySelector('#amp-user').value.trim();
-          if (mode === 'live' && (!baseUrl || !username)) {
-            showErr('Provide an AMP server URL and username before switching to Live mode.');
-            return;
-          }
+          const mode = baseUrl && username ? 'live' : (cfg.mode || 'demo');
           const updated = await api.saveAmpConfig({
             mode,
             baseUrl,
@@ -203,8 +192,10 @@ export async function openAmpConfigModal(onSaved) {
             password: d.querySelector('#amp-pass').value,
             allowInsecureTls: d.querySelector('#amp-tls').checked,
           });
-          state.mode = updated.mode;
+          state.baseMode = updated.mode;
+          state.ampConfigured = Boolean(baseUrl && username);
           state.ampStatus = updated.lastStatus;
+          if (!state.isDemoOverride) state.mode = updated.mode;
           toast(`Saved AMP settings (${updated.mode.toUpperCase()} mode).`, 'ok');
           d.close();
           if (onSaved) onSaved(updated);
@@ -1043,3 +1034,4 @@ export async function openDeleteInstanceModal(inst, { onDeleted } = {}) {
     },
   });
 }
+

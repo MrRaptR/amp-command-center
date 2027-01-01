@@ -34,6 +34,7 @@ export const api = {
 
   getAmpConfig: () => request('/api/amp/config'),
   saveAmpConfig: (data) => request('/api/amp/config', { method: 'PUT', body: data }),
+  switchAmpMode: (mode) => request('/api/amp/mode', { method: 'POST', body: { mode } }),
   testAmpConfig: (data) => request('/api/amp/test', { method: 'POST', body: data }),
   getAmpApps: () => request('/api/amp/apps'),
   createInstance: (data) => request('/api/amp/create-instance', { method: 'POST', body: data }),
