@@ -3,10 +3,13 @@ name: Quarantine Gate
 on:
   push:
     branches:
+      - testing
       - quarantine
       - main
   pull_request:
     branches:
+      - testing
+      - quarantine
       - main
 
 jobs:

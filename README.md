@@ -7,7 +7,6 @@ Production deployment runs on **Cloudflare Workers + Static Assets + D1** at **`
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-01** — Auto-update README with major features
 - **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
 - **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
 - **2027-01-01** — Mobile-friendly responsive layout (100dvh, safe areas, backdrop drawer, 16px inputs)
@@ -96,24 +95,34 @@ Open `http://127.0.0.1:4170`.
 - **Connecting to Your Live AMP Server**: Sign in as an `admin`, click **Connect AMP** / **Connection Settings**, enter your AMP ADS URL, username, and password (plus 2FA code if enabled), test the connection, switch to **Live AMP Webserver**, and save.
 - **Local vs. Deployed Worker**: `worker/index.js` is the local reference copy; recent backend routes (Modrinth, Steam Workshop, registration, requests, and safe delete) are live on the deployed Cloudflare Worker `amp-command-center`.
 
-## Quarantine Room Git Workflow
+## Testing & Quarantine Room Git Workflow
 
-All work goes through a **Quarantine Room** before reaching `main` on GitHub so personal domains, emails, private IDs, IPs, and tokens are scrubbed automatically:
+> **Privacy & Security Guarantee:** Every change passes through the **Quarantine Room** scrubber to strip sensitive information (personal domains → `domain.com`, private IDs, IPs, emails, tokens, and passwords) on **both the `testing` and `main` branches** before it is sent to GitHub — and both branches enforce the **Quarantine Gate** + **Testing CI** via branch protection.
+
+All new work happens on the active **`testing`** branch and passes through both the **Quarantine Room** sanitizer and **automated tests** before it can be promoted into **`main`**:
+
+```text
+local edits (testing branch)
+  -> Quarantine sanitizer (strips personal domains/IDs/secrets -> domain.com)
+  -> Automated tests (scripts/run-tests.mjs)
+  -> GitHub `testing` branch (CI + Quarantine Gate must pass green)
+  -> Pull Request -> `main` (production-clean branch)
+```
 
 1. **Local private rules (never committed)**: copy `.quarantine-rules.example.json` to `.quarantine-rules.local.json` (gitignored) and list your real domain/IDs to scrub to `domain.com` and placeholders.
-2. **Stage, scrub & verify locally**:
+2. **Test & dry-run locally**:
    ```bash
+   npm test
    npm run quarantine:dry-run
    ```
-   Copies the project into `.quarantine/staging/`, scrubs all personal values, and fails if any leak survives.
-3. **Push to the `quarantine` branch on GitHub**:
+3. **Push sanitized work to the `testing` branch (default — direct pushes to `main` are blocked)**:
    ```bash
-   node scripts/publish-to-git.mjs --message "Describe your change" --promote
+   node scripts/publish-to-git.mjs --message "feat: Describe your change"
    ```
-   Uploads the clean sanitized snapshot to **`quarantine`** and optionally opens a PR into `main`.
-4. **Automated GitHub Actions Quarantine Gate (`.github/workflows/quarantine-gate.yml`)**:
-   - Runs automatically on every push to `quarantine` or `main` and every PR to `main`.
-   - Optionally add newline-separated private regexes as an encrypted GitHub Actions secret named **`QUARANTINE_DENY_PATTERNS`** under **Settings → Secrets and variables → Actions** for server-side blocking with zero personal info stored in code.
+   Pass `--promote` only when you're ready to open a Pull Request from **`testing` → `main`**.
+4. **Automated GitHub Actions Checks**:
+   - **Quarantine Gate** (`.github/workflows/quarantine-gate.yml`): blocks leaks on `testing`, `quarantine`, `main`, and PRs to `main` (supports encrypted secret `QUARANTINE_DENY_PATTERNS`).
+   - **Testing CI** (`.github/workflows/testing-ci.yml`): runs `node scripts/run-tests.mjs` (syntax checks every JS/MJS file, validates JSON configs, checks required constants & duplicate exports, verifies starter credentials stay removed).
 5. **Automatic Major Features Changelog (`.github/workflows/auto-readme-features.yml`)**:
    - Any commit prefixed with `feat:`, `feature:`, `major:`, `security:`, or `perf:` (or passed via `--feature "..."` to `publish-to-git.mjs`) is automatically prepended to **Recent Major Features** in this README (deduplicated, capped at the 15 latest items).
 

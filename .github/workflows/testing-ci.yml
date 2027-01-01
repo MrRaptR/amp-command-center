@@ -1,0 +1,28 @@
+name: Testing CI
+
+on:
+  push:
+    branches:
+      - testing
+      - quarantine
+      - main
+  pull_request:
+    branches:
+      - testing
+      - main
+
+jobs:
+  smoke-tests:
+    name: Syntax, Integrity & Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run automated test suite
+        run: node scripts/run-tests.mjs
