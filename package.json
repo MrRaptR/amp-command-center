@@ -6,9 +6,11 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
+    "test": "node scripts/run-tests.mjs",
     "quarantine:check": "node scripts/quarantine-sanitize.mjs --check .",
     "quarantine:dry-run": "node scripts/publish-to-git.mjs --dry-run",
-    "quarantine:push": "node scripts/publish-to-git.mjs",
+    "testing:push": "node scripts/publish-to-git.mjs",
+    "quarantine:push": "node scripts/publish-to-git.mjs --branch quarantine",
     "readme:features": "node scripts/update-readme-features.mjs --readme README.md --from-git"
   },
   "engines": {
