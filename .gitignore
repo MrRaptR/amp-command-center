@@ -1,0 +1,10 @@
+data/store.json
+data/*.tmp
+data/
+node_modules/
+.dev.vars
+.env
+.env.*
+.wrangler/
+*.log
+.DS_Store
