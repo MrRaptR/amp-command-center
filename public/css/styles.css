@@ -525,6 +525,89 @@ button, input, select, textarea {
   flex-wrap: wrap;
 }
 
+/* ---------- Topbar Live / Demo Slider Toggle ---------- */
+.mode-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: border-color 0.16s, background 0.16s, color 0.16s;
+}
+.mode-switch:hover {
+  background: var(--surface-hover);
+}
+.mode-switch.is-live {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border-strong));
+  color: var(--ok);
+}
+.mode-switch.is-demo {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border-strong));
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.mode-switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.mode-switch-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 32%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+  flex-shrink: 0;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.mode-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+}
+.mode-switch-input:checked + .mode-switch-track {
+  background: color-mix(in srgb, var(--warn) 34%, var(--surface-sunken));
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.mode-switch-input:checked + .mode-switch-track .mode-switch-thumb {
+  transform: translateX(14px);
+  background: var(--warn);
+}
+.mode-switch-input:focus-visible + .mode-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mode-switch-input:disabled + .mode-switch-track,
+.mode-switch:has(.mode-switch-input:disabled) {
+  opacity: 0.6;
+  cursor: wait;
+}
+.mode-switch-label {
+  min-width: 31px;
+  line-height: 1;
+}
+
 .btn.mobile-menu-btn,
 .mobile-menu-btn {
   display: none;
@@ -1899,6 +1982,10 @@ button, input, select, textarea {
   .check-item {
     min-height: 42px;
   }
+  .mode-switch {
+    min-height: 36px;
+    padding: 0 9px 0 6px;
+  }
   .fm-item {
     min-height: 46px;
   }
@@ -1921,6 +2008,10 @@ button, input, select, textarea {
   .topbar-right {
     flex-shrink: 0;
     flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .topbar-amp-label {
+    display: none;
   }
   .toolbar-group,
   .search-box {

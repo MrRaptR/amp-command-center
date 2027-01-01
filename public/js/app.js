@@ -191,7 +191,7 @@ function renderMainBody() {
 }
 
 async function switchOperatingMode(nextMode) {
-  if (!isAdmin() || state.mode === nextMode) return;
+  if (!isAdmin() || state.mode === nextMode) return true;
   try {
     const res = await api.switchAmpMode(nextMode);
     state.mode = res.mode;
@@ -224,8 +224,10 @@ async function switchOperatingMode(nextMode) {
       'ok'
     );
     render();
+    return true;
   } catch (err) {
     toast(err.message, 'error');
+    return false;
   }
 }
 
@@ -320,11 +322,7 @@ function render() {
             </div>
             ${
               isAdmin()
-                ? `<div class="seg-control" role="group" aria-label="Operating mode" style="width:100%;margin-bottom:8px;display:flex">
-                     <button type="button" class="seg-btn ${state.mode === 'live' ? 'active' : ''}" data-mode-switch="live" style="flex:1" ${state.ampConfigured || state.baseMode === 'live' ? '' : 'title="Configure AMP connection settings first"'}>Live</button>
-                     <button type="button" class="seg-btn ${state.mode === 'demo' ? 'active' : ''}" data-mode-switch="demo" style="flex:1">Demo</button>
-                   </div>
-                   <button type="button" class="btn btn-sm" id="sidebar-amp-cfg" style="width:100%">${icon('settings', 'icon-sm')} Connection Settings</button>`
+                ? `<button type="button" class="btn btn-sm" id="sidebar-amp-cfg" style="width:100%">${icon('settings', 'icon-sm')} Connection Settings</button>`
                 : ''
             }
           </div>
@@ -364,7 +362,22 @@ function render() {
           </div>
           <div class="topbar-right">
             ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting" title="Connected to the testing branch">TESTING</span>` : ''}
-            ${isAdmin() ? `<button type="button" class="btn btn-sm" id="topbar-amp-btn">${icon('plug', 'icon-sm')} ${state.mode === 'live' ? 'Live AMP' : 'Connect AMP'}</button>` : ''}
+            ${
+              isAdmin()
+                ? `<label class="mode-switch ${state.mode === 'demo' ? 'is-demo' : 'is-live'}" title="${
+                    state.mode === 'demo'
+                      ? 'Demo Sandbox active (your session only) — click to switch back to Live AMP'
+                      : 'Live AMP active — click to switch to Demo Sandbox (your session only)'
+                  }">
+                     <input type="checkbox" role="switch" id="topbar-mode-toggle" class="mode-switch-input" switch ${state.mode === 'demo' ? 'checked' : ''} aria-checked="${state.mode === 'demo'}" aria-label="Toggle Demo Sandbox mode" />
+                     <span class="mode-switch-track" aria-hidden="true">
+                       <span class="mode-switch-thumb"></span>
+                     </span>
+                     <span class="mode-switch-label">${state.mode === 'demo' ? 'Demo' : 'Live'}</span>
+                   </label>
+                   <button type="button" class="btn btn-sm" id="topbar-amp-btn" title="${state.mode === 'live' ? 'Live AMP Connection Settings' : 'Connect AMP'}" aria-label="${state.mode === 'live' ? 'Live AMP Connection Settings' : 'Connect AMP'}">${icon('plug', 'icon-sm')} <span class="topbar-amp-label">${state.mode === 'live' ? 'Live AMP' : 'Connect AMP'}</span></button>`
+                : ''
+            }
             <button type="button" class="btn btn-ghost btn-icon" id="topbar-theme-btn" type="button" aria-label="Toggle color theme">
               ${icon(theme === 'dark' ? 'sun' : 'moon')}
             </button>
@@ -419,6 +432,16 @@ function render() {
 
   const openCfg = () =>
     openAmpConfigModal(async () => {
+      try {
+        const me = await api.me();
+        state.mode = me.mode || state.mode;
+        state.baseMode = me.baseMode || state.mode;
+        state.isDemoOverride = Boolean(me.isDemoOverride);
+        state.ampConfigured = Boolean(me.ampConfigured || state.baseMode === 'live');
+        state.ampStatus = me.ampStatus || state.ampStatus;
+      } catch {
+        /* ignore */
+      }
       await refreshInstances();
       if (state.activeTab === 'analytics') await loadAnalytics();
       if (state.activeTab === 'files' && state.instances[0]) {
@@ -426,6 +449,19 @@ function render() {
       }
       render();
     });
+
+  app.querySelector('#topbar-mode-toggle')?.addEventListener('change', async (e) => {
+    const input = e.currentTarget;
+    const nextMode = input.checked ? 'demo' : 'live';
+    input.disabled = true;
+    input.setAttribute('aria-checked', String(input.checked));
+    const ok = await switchOperatingMode(nextMode);
+    if (!ok) {
+      input.checked = state.mode === 'demo';
+      input.setAttribute('aria-checked', String(input.checked));
+      input.disabled = false;
+    }
+  });
 
   app.querySelectorAll('[data-mode-switch]').forEach((btn) => {
     btn.onclick = () => switchOperatingMode(btn.dataset.modeSwitch);
