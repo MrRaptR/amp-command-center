@@ -1,0 +1,12 @@
+data/store.json
+data/*.tmp
+data/
+node_modules/
+.dev.vars
+.env
+.env.*
+.wrangler/
+.quarantine/
+.quarantine-rules.local.json
+*.log
+.DS_Store
