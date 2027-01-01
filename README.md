@@ -244,13 +244,17 @@ local edits (testing branch)
 4. **Automated GitHub Actions:**
    - **Quarantine Gate** (`.github/workflows/quarantine-gate.yml`): blocks leaks on `testing`, `quarantine`, `main`, and PRs (supports `QUARANTINE_DENY_PATTERNS`).
    - **Testing CI** (`.github/workflows/testing-ci.yml`): runs `scripts/run-tests.mjs` on pushes and PRs.
-   - **Auto-Update README Major Features** (`.github/workflows/auto-readme-features.yml`): any commit prefixed with `feat:`, `feature:`, `major:`, `security:`, or `perf:` (or passed via `--feature "..."` to `publish-to-git.mjs`) is automatically prepended to **Recent Major Features** below (deduplicated, capped at 15 entries).
+   - **Auto-Update README Major Features** (`.github/workflows/auto-readme-features.yml`): any commit prefixed with `feat:`, `feature:`, `major:`, `security:`, or `perf:` (or passed via `--feature "..."` to `publish-to-git.mjs`) is automatically prepended to **Recent Major Features** below (deduplicated, capped at 15 entries). On protected `main`, if any entries are still missing after a merge, the workflow opens an automated Pull Request (`auto/readme-features`) instead of pushing directly to `main`.
 
 ---
 
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-01** — Move Demo toggle to single-click topbar slider
+- **2027-01-01** — Add admin per-session Demo Sandbox toggle
+- **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
+- **2027-01-01** — Add testportal staging environment badge and auto-deploy workflow
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
 - **2027-01-01** — Add testing branch workflow and automated CI suite
 - **2027-01-01** — Auto-update README with major features
