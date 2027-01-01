@@ -251,7 +251,6 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-01** — Move Demo toggle to single-click topbar slider
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
 - **2027-01-01** — Add testing branch workflow and automated CI suite
 - **2027-01-01** — Auto-update README with major features

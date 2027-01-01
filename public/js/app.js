@@ -197,6 +197,7 @@ async function switchOperatingMode(nextMode) {
     state.mode = res.mode;
     state.baseMode = res.baseMode || state.baseMode;
     state.isDemoOverride = Boolean(res.isDemoOverride);
+    if (typeof res.ampConfigured === 'boolean') state.ampConfigured = res.ampConfigured;
     state.drawerInstanceId = null;
     state.files.instanceId = null;
     state.files.dir = '';
@@ -245,6 +246,16 @@ function render() {
         state.baseMode = res.baseMode || state.mode;
         state.isDemoOverride = Boolean(res.isDemoOverride);
         state.ampConfigured = Boolean(res.ampConfigured || state.baseMode === 'live');
+        try {
+          const me = await api.me();
+          state.mode = me.mode || state.mode;
+          state.baseMode = me.baseMode || state.mode;
+          state.isDemoOverride = Boolean(me.isDemoOverride);
+          state.ampConfigured = Boolean(me.ampConfigured || state.baseMode === 'live');
+          state.ampStatus = me.ampStatus || state.ampStatus;
+        } catch {
+          /* ignore */
+        }
         state.activeTab = 'instances';
         await refreshInstances();
         startPolling();
@@ -361,7 +372,7 @@ function render() {
             </div>
           </div>
           <div class="topbar-right">
-            ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting" title="Connected to the testing branch">TESTING</span>` : ''}
+            ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting topbar-env-badge" title="Connected to the testing branch">TESTING</span>` : ''}
             ${
               isAdmin()
                 ? `<label class="mode-switch ${state.mode === 'demo' ? 'is-demo' : 'is-live'}" title="${
@@ -522,3 +533,4 @@ async function init() {
 }
 
 init();
+
