@@ -4,8 +4,8 @@
  *
  * Usage:
  *   node scripts/publish-to-git.mjs --dry-run
- *   node scripts/publish-to-git.mjs --message "Describe change"
- *   node scripts/publish-to-git.mjs --message "Describe change" --promote
+ *   node scripts/publish-to-git.mjs --message "feat: Add backups tab"
+ *   node scripts/publish-to-git.mjs --message "Describe change" --feature "Major feature note" --promote
  *
  * Always stages and scrubs into `.quarantine/staging/` first.
  * Refuses to push anything if the leak check fails.
@@ -20,6 +20,10 @@ const dryRun = args.includes('--dry-run');
 const promote = args.includes('--promote');
 const msgIdx = args.indexOf('--message');
 const message = msgIdx >= 0 && args[msgIdx + 1] ? args[msgIdx + 1] : 'Quarantined update (sanitized)';
+const featureNotes = [];
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--feature' && args[i + 1]) featureNotes.push(args[i + 1]);
+}
 const repoSlug = process.env.GITHUB_REPO || 'MrRaptR/amp-command-center';
 const ghBin = process.env.GH_BIN || 'gh';
 
@@ -31,6 +35,24 @@ const stagingDir = path.join(root, '.quarantine', 'staging');
 execFileSync(
   process.execPath,
   [path.join(root, 'scripts', 'quarantine-sanitize.mjs'), '--src', root, '--out', stagingDir, '--rules-base', root],
+  { stdio: 'inherit' }
+);
+
+// 1b. Automatically record major/noteworthy features in staged README.md
+const featArgs = [
+  path.join(root, 'scripts', 'update-readme-features.mjs'),
+  '--readme', path.join(stagingDir, 'README.md'),
+  '--from-message', message,
+];
+for (const note of featureNotes) {
+  featArgs.push('--add', note);
+}
+execFileSync(process.execPath, featArgs, { stdio: 'inherit' });
+
+// 1c. Re-verify staged output passes Quarantine Gate after README update
+execFileSync(
+  process.execPath,
+  [path.join(root, 'scripts', 'quarantine-sanitize.mjs'), '--check', stagingDir, '--rules-base', root],
   { stdio: 'inherit' }
 );
 

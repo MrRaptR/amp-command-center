@@ -4,6 +4,21 @@ A zero-dependency web portal for managing a **CubeCoders AMP** webserver with **
 
 Production deployment runs on **Cloudflare Workers + Static Assets + D1** at **`https://portal.domain.com`**.
 
+## Recent Major Features
+
+<!-- AUTO_FEATURES_START -->
+- **2027-01-01** — Auto-update README with major features
+- **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
+- **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
+- **2027-01-01** — Mobile-friendly responsive layout (100dvh, safe areas, backdrop drawer, 16px inputs)
+- **2027-01-01** — Viewer-to-Editor upgrade requests & Editor-to-Admin instance creation queue
+- **2027-01-01** — Self-service viewer-only account registration (starter account buttons removed)
+- **2027-01-01** — Steam Workshop browser & quick Mod ID manager for Conan Exiles and Workshop games
+- **2027-01-01** — Modrinth browser & chunked `.jar` installer for Minecraft plugins and mods
+<!-- AUTO_FEATURES_END -->
+
+> Commits starting with `feat:`, `feature:`, `major:`, `security:`, or `perf:` (or `--feature "..."` with `publish-to-git.mjs`) are added to this list automatically.
+
 ## Core Features
 
 ### AMP Webserver Proxy (`Live` & `Demo Sandbox` modes)
@@ -99,6 +114,8 @@ All work goes through a **Quarantine Room** before reaching `main` on GitHub so 
 4. **Automated GitHub Actions Quarantine Gate (`.github/workflows/quarantine-gate.yml`)**:
    - Runs automatically on every push to `quarantine` or `main` and every PR to `main`.
    - Optionally add newline-separated private regexes as an encrypted GitHub Actions secret named **`QUARANTINE_DENY_PATTERNS`** under **Settings → Secrets and variables → Actions** for server-side blocking with zero personal info stored in code.
+5. **Automatic Major Features Changelog (`.github/workflows/auto-readme-features.yml`)**:
+   - Any commit prefixed with `feat:`, `feature:`, `major:`, `security:`, or `perf:` (or passed via `--feature "..."` to `publish-to-git.mjs`) is automatically prepended to **Recent Major Features** in this README (deduplicated, capped at the 15 latest items).
 
 ## Repository
 
