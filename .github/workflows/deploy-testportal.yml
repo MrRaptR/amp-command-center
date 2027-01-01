@@ -19,6 +19,11 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Run Quarantine Sanitizer Leak Check
+        env:
+          QUARANTINE_DENY_PATTERNS: ${{ secrets.QUARANTINE_DENY_PATTERNS }}
+        run: node scripts/quarantine-sanitize.mjs --check .
+
       - name: Run automated smoke tests
         run: node scripts/run-tests.mjs
 
