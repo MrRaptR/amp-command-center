@@ -7,7 +7,6 @@ Production deployment runs on **Cloudflare Workers + Static Assets + D1** at **`
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
 - **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
 - **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
 - **2027-01-01** — Mobile-friendly responsive layout (100dvh, safe areas, backdrop drawer, 16px inputs)
@@ -97,6 +96,8 @@ Open `http://127.0.0.1:4170`.
 - **Local vs. Deployed Worker**: `worker/index.js` is the local reference copy; recent backend routes (Modrinth, Steam Workshop, registration, requests, and safe delete) are live on the deployed Cloudflare Worker `amp-command-center`.
 
 ## Testing & Quarantine Room Git Workflow
+
+> **Privacy & Security Guarantee:** Every change passes through the **Quarantine Room** scrubber to strip sensitive information (personal domains → `domain.com`, private IDs, IPs, emails, tokens, and passwords) on **both the `testing` and `main` branches** before it is sent to GitHub — and both branches enforce the **Quarantine Gate** + **Testing CI** via branch protection.
 
 All new work happens on the active **`testing`** branch and passes through both the **Quarantine Room** sanitizer and **automated tests** before it can be promoted into **`main`**:
 
