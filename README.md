@@ -81,6 +81,25 @@ Open `http://127.0.0.1:4170`.
 - **Connecting to Your Live AMP Server**: Sign in as an `admin`, click **Connect AMP** / **Connection Settings**, enter your AMP ADS URL, username, and password (plus 2FA code if enabled), test the connection, switch to **Live AMP Webserver**, and save.
 - **Local vs. Deployed Worker**: `worker/index.js` is the local reference copy; recent backend routes (Modrinth, Steam Workshop, registration, requests, and safe delete) are live on the deployed Cloudflare Worker `amp-command-center`.
 
+## Quarantine Room Git Workflow
+
+All work goes through a **Quarantine Room** before reaching `main` on GitHub so personal domains, emails, private IDs, IPs, and tokens are scrubbed automatically:
+
+1. **Local private rules (never committed)**: copy `.quarantine-rules.example.json` to `.quarantine-rules.local.json` (gitignored) and list your real domain/IDs to scrub to `domain.com` and placeholders.
+2. **Stage, scrub & verify locally**:
+   ```bash
+   npm run quarantine:dry-run
+   ```
+   Copies the project into `.quarantine/staging/`, scrubs all personal values, and fails if any leak survives.
+3. **Push to the `quarantine` branch on GitHub**:
+   ```bash
+   node scripts/publish-to-git.mjs --message "Describe your change" --promote
+   ```
+   Uploads the clean sanitized snapshot to **`quarantine`** and optionally opens a PR into `main`.
+4. **Automated GitHub Actions Quarantine Gate (`.github/workflows/quarantine-gate.yml`)**:
+   - Runs automatically on every push to `quarantine` or `main` and every PR to `main`.
+   - Optionally add newline-separated private regexes as an encrypted GitHub Actions secret named **`QUARANTINE_DENY_PATTERNS`** under **Settings → Secrets and variables → Actions** for server-side blocking with zero personal info stored in code.
+
 ## Repository
 
 Private GitHub repository: https://github.com/MrRaptR/amp-command-center

@@ -1,0 +1,13 @@
+{
+  "replacements": [
+    { "label": "Personal domain", "pattern": "my-real-domain\\.com", "flags": "gi", "replace": "domain.com" },
+    { "label": "Personal brand name", "pattern": "MyBrandName", "flags": "g", "replace": "Example" },
+    { "label": "Public server IP", "pattern": "203\\.0\\.113\\.10", "flags": "g", "replace": "198.51.100.10" },
+    { "label": "Admin password", "pattern": "replace-with-real-pw", "flags": "g", "replace": "CHANGE_ME_ADMIN_PASSWORD" }
+  ],
+  "denyPatterns": [
+    { "label": "Personal domain", "pattern": "my-real-domain\\.com", "flags": "gi" },
+    { "label": "Real Cloudflare account ID", "pattern": "00000000000000000000000000000000", "flags": "gi" }
+  ],
+  "skipFiles": []
+}
