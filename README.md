@@ -251,6 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-01** — Add Copy button to Delete Instance confirmation modal
 - **2027-01-01** — Move Demo toggle to single-click topbar slider
 - **2027-01-01** — Add admin per-session Demo Sandbox toggle
 - **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
