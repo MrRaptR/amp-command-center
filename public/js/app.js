@@ -311,6 +311,7 @@ function render() {
             </div>
           </div>
           <div class="topbar-right">
+            ${/^testportal\./i.test(location.hostname) ? `<span class="badge badge-starting" title="Connected to the testing branch">TESTING</span>` : ''}
             ${isAdmin() ? `<button type="button" class="btn btn-sm" id="topbar-amp-btn">${icon('plug', 'icon-sm')} ${state.mode === 'live' ? 'Live AMP' : 'Connect AMP'}</button>` : ''}
             <button type="button" class="btn btn-ghost btn-icon" id="topbar-theme-btn" type="button" aria-label="Toggle color theme">
               ${icon(theme === 'dark' ? 'sun' : 'moon')}

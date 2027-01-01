@@ -7,7 +7,7 @@ Production deployment runs on **Cloudflare Workers + Static Assets + D1** at **`
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-01** — Add testing branch workflow and automated CI suite
+- **2027-01-01** — Add testing portal badge and auto-deploy workflow
 - **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
 - **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
 - **2027-01-01** — Mobile-friendly responsive layout (100dvh, safe areas, backdrop drawer, 16px inputs)

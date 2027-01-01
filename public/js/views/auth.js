@@ -57,7 +57,7 @@ export function renderAuth(container, { onLogin, onToggleTheme, theme, initialMo
         <section class="auth-card" aria-label="${isRegister ? 'Create account' : 'Sign in'}">
           <div class="auth-card-head">
             <div>
-              <h2>${isRegister ? 'Create account' : 'Sign in'}</h2>
+              <h2>${isRegister ? 'Create account' : 'Sign in'}${/^testportal\./i.test(location.hostname) ? ` <span class="badge badge-starting" style="vertical-align:middle;margin-left:6px">TESTING</span>` : ''}</h2>
               <p class="subtitle">Access mode: <strong>${esc(state.mode.toUpperCase())}</strong></p>
             </div>
             <button class="btn btn-ghost btn-icon" id="auth-theme-btn" type="button" aria-label="Toggle color theme">

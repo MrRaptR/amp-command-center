@@ -1,0 +1,59 @@
+name: Deploy Test Portal (testing branch)
+
+on:
+  push:
+    branches:
+      - testing
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Workers (Testing)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout testing branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run automated smoke tests
+        run: node scripts/run-tests.mjs
+
+      - name: Deploy Worker if Cloudflare secrets are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TESTING_WORKER_NAME: ${{ vars.TESTING_WORKER_NAME || 'amp-command-center-testing' }}
+          TESTING_D1_DATABASE_ID: ${{ secrets.TESTING_D1_DATABASE_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$TESTING_D1_DATABASE_ID" ]; then
+            echo "Skipping deploy: add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and TESTING_D1_DATABASE_ID secrets to enable auto-deploy from GitHub testing branch."
+            exit 0
+          fi
+          node -e "
+            const fs = require('fs');
+            const cfg = {
+              name: process.env.TESTING_WORKER_NAME,
+              main: 'worker/index.js',
+              compatibility_date: '2026-12-01',
+              assets: {
+                directory: './public',
+                binding: 'ASSETS',
+                html_handling: 'auto-trailing-slash',
+                not_found_handling: 'single-page-application'
+              },
+              d1_databases: [
+                {
+                  binding: 'DB',
+                  database_name: 'amp-portal-testing-db',
+                  database_id: process.env.TESTING_D1_DATABASE_ID
+                }
+              ],
+              observability: { enabled: true }
+            };
+            fs.writeFileSync('wrangler.testing.jsonc', JSON.stringify(cfg, null, 2));
+          "
+          npx --yes wrangler@latest deploy --config wrangler.testing.jsonc
