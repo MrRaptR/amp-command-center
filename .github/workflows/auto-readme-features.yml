@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   update-readme:
@@ -27,14 +28,25 @@ jobs:
       - name: Extract major features from recent commits
         run: node scripts/update-readme-features.mjs --readme README.md --from-git --limit 15
 
-      - name: Commit updated README if changed
+      - name: Open PR for updated README if changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if git diff --quiet README.md; then
             echo "No README feature updates needed."
             exit 0
           fi
+          BRANCH="auto/readme-features"
           git config user.name "MrRaptR"
           git config user.email "76640844+MrRaptR@users.noreply.github.com"
+          git checkout -B "$BRANCH"
           git add README.md
           git commit -m "docs: auto-update README major features [skip ci]"
-          git push origin main
+          git push --force origin "$BRANCH"
+          if gh pr list --head "$BRANCH" --base main --state open --json number --jq 'length' | grep -q '^0$'; then
+            gh pr create --base main --head "$BRANCH" \
+              --title "docs: Auto-update README major features" \
+              --body "Automatically adds newly merged noteworthy features to the \`Recent Major Features\` section of \`README.md\`. Opens a PR because \`main\` is branch-protected."
+          else
+            echo "Open PR already exists for $BRANCH; branch updated."
+          fi

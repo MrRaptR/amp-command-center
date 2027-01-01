@@ -43,16 +43,18 @@ execFileSync(
   { stdio: 'inherit' }
 );
 
-// 1b. Automatically record major/noteworthy features in staged README.md
+// 1b. Automatically record major/noteworthy features in staged README.md (including recent git history)
 const featArgs = [
   path.join(root, 'scripts', 'update-readme-features.mjs'),
   '--readme', path.join(stagingDir, 'README.md'),
+  '--from-git',
+  '--limit', '15',
   '--from-message', message,
 ];
 for (const note of featureNotes) {
   featArgs.push('--add', note);
 }
-execFileSync(process.execPath, featArgs, { stdio: 'inherit' });
+execFileSync(process.execPath, featArgs, { stdio: 'inherit', cwd: root });
 
 // 1c. Run automated syntax & smoke tests on staged output
 execFileSync(
