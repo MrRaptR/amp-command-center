@@ -1,6 +1,9 @@
 export const state = {
   user: null,
   mode: 'demo',
+  baseMode: 'demo',
+  isDemoOverride: false,
+  ampConfigured: false,
   ampStatus: 'unconfigured',
   activeTab: 'instances', // 'instances' | 'files' | 'analytics' | 'accounts'
   instances: [],

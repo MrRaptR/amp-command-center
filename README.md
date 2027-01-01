@@ -251,6 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-01** — Add admin per-session Demo Sandbox toggle
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
 - **2027-01-01** — Add testing branch workflow and automated CI suite
 - **2027-01-01** — Auto-update README with major features
