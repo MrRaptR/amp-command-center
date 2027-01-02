@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync CubeCoders AMP game ports into UniFi OS Port Forwarding table
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/unifi-amp-port-sync.py --env /etc/unifi-amp-port-sync.env

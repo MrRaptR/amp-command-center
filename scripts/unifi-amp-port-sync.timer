@@ -1,0 +1,10 @@
+[Unit]
+Description=Run AMP -> UniFi port forwarding sync every 60 seconds
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+Unit=unifi-amp-port-sync.service
+
+[Install]
+WantedBy=timers.target
