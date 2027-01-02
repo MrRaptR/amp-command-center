@@ -128,7 +128,7 @@ export function renderAnalytics(container, { onRerender }) {
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;width:100%">
             <div style="min-width:0">
               <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:0.93rem">${esc(i.name)}</strong>
-              <span style="font-size:0.74rem;color:var(--text-muted)">${esc(i.module)} • ${esc(i.target)}</span>
+              <span style="font-size:0.74rem;color:var(--text-muted)">${esc(i.module)} • ${esc(i.target)}${i.canEdit === false ? ' • View only' : ''}</span>
             </div>
             ${statusBadge(i.status)}
           </div>
@@ -279,7 +279,7 @@ export function renderAnalytics(container, { onRerender }) {
         <div class="panel-head">
           <div>
             <h2 class="panel-title">Status Distribution</h2>
-            <p class="panel-sub">Current operational state of accessible instances</p>
+            <p class="panel-sub">Current operational state of all instances</p>
           </div>
         </div>
         ${statusDonutSvg(s.statusCounts || {})}
@@ -369,8 +369,12 @@ export function renderAnalytics(container, { onRerender }) {
     el.onclick = async () => {
       const id = el.dataset.selectInst || el.dataset.rowInst;
       state.analytics.selectedInstanceId = id;
-      state.analytics.detail = await api.getAnalyticsInstance(id, state.analytics.range);
-      onRerender();
+      try {
+        state.analytics.detail = await api.getAnalyticsInstance(id, state.analytics.range);
+        onRerender();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   });
 

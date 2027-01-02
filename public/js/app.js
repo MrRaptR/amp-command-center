@@ -5,6 +5,7 @@ import { renderAuth } from './views/auth.js';
 import { renderInstances, renderConsoleDrawer } from './views/instances.js';
 import { renderFiles, loadFileDirectory } from './views/files.js';
 import { renderPlugins, initPluginsView } from './views/plugins.js';
+import { renderSettings, loadSettings } from './views/settings.js';
 import { renderAnalytics, loadAnalytics } from './views/analytics.js';
 import { renderAccounts, loadAccountsData } from './views/accounts.js';
 import { openAmpConfigModal, openPasswordModal, openEditorUpgradeModal, openMyRequestsModal } from './modals.js';
@@ -91,6 +92,8 @@ async function switchTab(tab) {
     }
   } else if (tab === 'plugins') {
     await initPluginsView();
+  } else if (tab === 'settings') {
+    await loadSettings();
   } else if (tab === 'analytics') {
     await loadAnalytics();
   } else if (tab === 'accounts') {
@@ -158,7 +161,8 @@ function getTabMeta() {
   const map = {
     instances: { title: 'Instances & Console', sub: 'Monitor status, control power states, and inspect live server logs' },
     files: { title: 'File Manager', sub: 'Browse directories and edit server configuration files with role-scoped access' },
-    plugins: { title: 'Plugins & Mods', sub: 'Browse Modrinth for Minecraft or Steam Workshop for Conan Exiles & other Steam games' },
+    plugins: { title: 'Plugins & Mods', sub: 'Browse Modrinth, Steam Workshop, or CurseForge (ARK: Survival Ascended)' },
+    settings: { title: 'Server Settings', sub: 'Edit per-instance game and server configs directly through AMP\'s schema' },
     analytics: { title: 'Analytics & Usage', sub: 'Individual instance CPU, memory, disk, player count, and status history' },
     accounts: { title: 'Accounts & Editorial Access', sub: 'Create user accounts, assign instance scopes, and inspect the audit trail' },
   };
@@ -183,6 +187,8 @@ function renderMainBody() {
     renderFiles(body, { onRerender: renderMainBody });
   } else if (state.activeTab === 'plugins') {
     renderPlugins(body, { onRerender: renderMainBody });
+  } else if (state.activeTab === 'settings') {
+    renderSettings(body, { onRerender: renderMainBody });
   } else if (state.activeTab === 'analytics') {
     renderAnalytics(body, { onRerender: renderMainBody });
   } else if (state.activeTab === 'accounts') {
@@ -207,12 +213,19 @@ async function switchOperatingMode(nextMode) {
     state.plugins.installed = [];
     state.plugins.workshop.items = [];
     state.plugins.workshop.addedIds = [];
+    state.settings.instanceId = null;
+    state.settings.items = [];
+    state.settings.dirty = {};
     state.analytics.selectedInstanceId = null;
+    state.analytics.overview = null;
+    state.analytics.detail = null;
     await refreshInstances();
     if (state.activeTab === 'files' && state.instances[0]) {
       await loadFileDirectory(state.instances[0].id, '');
     } else if (state.activeTab === 'plugins') {
       await initPluginsView();
+    } else if (state.activeTab === 'settings') {
+      await loadSettings();
     } else if (state.activeTab === 'analytics') {
       await loadAnalytics();
     } else if (state.activeTab === 'accounts') {
@@ -269,6 +282,7 @@ function render() {
     { id: 'instances', label: 'Instances', icon: 'server', count: state.instances.length, show: true },
     { id: 'files', label: 'File Manager', icon: 'folder', show: hasPerm('files:read') },
     { id: 'plugins', label: 'Plugins & Mods', icon: 'puzzle', show: hasPerm('files:read') },
+    { id: 'settings', label: 'Server Settings', icon: 'settings', show: hasPerm('files:read') },
     { id: 'analytics', label: 'Analytics', icon: 'chart', show: hasPerm('analytics:view') },
     { id: 'accounts', label: 'Accounts', icon: 'users', count: state.requests.pendingCount > 0 ? state.requests.pendingCount : undefined, show: isAdmin() },
   ].filter((t) => t.show);

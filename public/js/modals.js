@@ -854,7 +854,7 @@ export function openReviewRequestModal(reqItem, { instances = [], onReviewed }) 
     : `
         <div class="info-banner" style="margin-bottom:12px">
           ${icon('server', 'icon-sm')}
-          <span>Approving will immediately queue <strong>${esc(reqItem.payload?.friendlyName)}</strong> (${esc(reqItem.payload?.gameName || reqItem.payload?.appId)}) in AMP${reqItem.payload?.subdomain ? ` at <code class="mono">${esc(reqItem.payload.subdomain)}.domain.com</code>` : ''}.</span>
+          <span>Approving will immediately queue <strong>${esc(reqItem.payload?.friendlyName)}</strong> (${esc(reqItem.payload?.gameName || reqItem.payload?.appId)}) in AMP${reqItem.payload?.subdomain ? ` at <code class="mono">${esc(reqItem.payload.subdomain)}.domain.com</code>` : ''} and automatically grant <strong>${esc(reqItem.requesterUsername)}</strong> access to it.</span>
         </div>
       `;
 
@@ -987,7 +987,15 @@ export async function openDeleteInstanceModal(inst, { onDeleted } = {}) {
       </label>
 
       <div class="field" style="margin-bottom:0">
-        <label for="del-confirm-name">Type <strong class="mono">${esc(inst.name)}</strong> to confirm permanent deletion</label>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+          <label for="del-confirm-name" style="margin:0;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span>Type <strong class="mono">${esc(inst.name)}</strong></span>
+          </label>
+          <button type="button" class="btn btn-sm" id="del-copy-name-btn" title="Copy instance name" aria-label="Copy instance name ${esc(inst.name)}" style="padding:2px 8px;min-height:24px;font-size:0.74rem;gap:4px">
+            ${icon('copy', 'icon-sm')} <span>Copy</span>
+          </button>
+          <span style="font-size:0.84rem;color:var(--text-secondary)">to confirm permanent deletion</span>
+        </div>
         <input class="input" id="del-confirm-name" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(inst.name)}" />
       </div>
     `,
@@ -998,8 +1006,43 @@ export async function openDeleteInstanceModal(inst, { onDeleted } = {}) {
     onMount: (d) => {
       const input = d.querySelector('#del-confirm-name');
       const btn = d.querySelector('#del-submit-btn');
+      const copyBtn = d.querySelector('#del-copy-name-btn');
       const dnsCb = d.querySelector('#del-remove-dns');
       const errEl = d.querySelector('#del-err');
+
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          let copied = false;
+          try {
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(inst.name);
+              copied = true;
+            }
+          } catch {
+            /* fallback below */
+          }
+          if (!copied) {
+            const ta = document.createElement('textarea');
+            ta.value = inst.name;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+            document.body.appendChild(ta);
+            ta.select();
+            try { copied = document.execCommand('copy'); } catch { /* ignore */ }
+            ta.remove();
+          }
+          if (copied) {
+            const original = copyBtn.innerHTML;
+            copyBtn.innerHTML = `${icon('check', 'icon-sm')} <span>Copied</span>`;
+            toast(`Copied "${inst.name}" to clipboard.`, 'ok');
+            setTimeout(() => {
+              if (copyBtn.isConnected) copyBtn.innerHTML = original;
+            }, 1800);
+          } else {
+            toast('Could not access clipboard — please copy the name manually.', 'error');
+          }
+        };
+      }
 
       input.oninput = () => {
         btn.disabled = input.value.trim() !== inst.name;

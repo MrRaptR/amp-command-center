@@ -89,6 +89,20 @@ export const api = {
   triggerWorkshopUpdate: (id) =>
     request(`/api/workshop/${encodeURIComponent(id)}/update`, { method: 'POST', body: {} }),
 
+  searchCurseForge: ({ gameId = '83374', query = '', sort = 'popularity', page = 1 } = {}) =>
+    request(
+      `/api/curseforge/search?gameId=${encodeURIComponent(gameId)}&q=${encodeURIComponent(query)}&sort=${encodeURIComponent(sort)}&page=${encodeURIComponent(page)}`
+    ),
+  getCurseForgeMods: (id) =>
+    request(`/api/curseforge/${encodeURIComponent(id)}/mods`),
+  updateCurseForgeMods: (id, payload) =>
+    request(`/api/curseforge/${encodeURIComponent(id)}/mods`, { method: 'POST', body: payload }),
+
+  getAmpSettings: (id) =>
+    request(`/api/amp/settings/${encodeURIComponent(id)}`),
+  saveAmpSettings: (id, changes) =>
+    request(`/api/amp/settings/${encodeURIComponent(id)}`, { method: 'POST', body: { changes } }),
+
   getAnalyticsOverview: (range = '1h') =>
     request(`/api/analytics/overview?range=${encodeURIComponent(range)}`),
   getAnalyticsInstance: (id, range = '1h') =>
