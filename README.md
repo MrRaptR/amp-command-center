@@ -259,11 +259,11 @@ local edits (testing branch)
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
 - **2027-01-01** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
 - **2027-01-01** — Add AMP-style per-instance Server Settings editor tab
-- **2027-01-01** — Add CurseForge mod manager for ARK Survival Ascended
-- **2027-01-01** — Add Copy button to Delete Instance confirmation modal
 - **2027-01-01** — Move Demo toggle to single-click topbar slider
 - **2027-01-01** — Add admin per-session Demo Sandbox toggle
 - **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
 - **2027-01-01** — Add testportal staging environment badge and auto-deploy workflow
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
+- **2027-01-01** — Add testing branch workflow and automated CI suite
+- **2027-01-01** — Auto-update README with major features
 <!-- AUTO_FEATURES_END -->

@@ -114,7 +114,9 @@ def format_uptime(raw: Any) -> str:
             d_part, s = s.split(".", 1)
             days = int(d_part)
         parts = s.split(":")
-        if len(parts) == 3 and all(p.split(".")[0].isdigit() for p in parts):
+        if len(parts) == 4 and all(p.split(".")[0].isdigit() for p in parts):
+            secs = int(parts[0]) * 86400 + int(parts[1]) * 3600 + int(parts[2]) * 60 + int(float(parts[3]))
+        elif len(parts) == 3 and all(p.split(".")[0].isdigit() for p in parts):
             hrs = int(parts[0])
             mins = int(parts[1])
             secs = days * 86400 + hrs * 3600 + mins * 60 + int(float(parts[2]))
