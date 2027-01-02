@@ -251,14 +251,14 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-02** — Upgrade Discord status bot with larger card layout, uptime, and player bar
+- **2027-01-02** — Add single-message Discord status bot for AMP instances
 - **2027-01-01** — Add ARK SA player movement speed and weight per-level sliders
 - **2027-01-01** — Sync live Worker (CurseForge, Server Settings, ARK INI rates, speed leveling toggle)
 - **2027-01-01** — Expose ARK SA gameplay rates and multipliers in Server Settings
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
 - **2027-01-01** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
 - **2027-01-01** — Add AMP-style per-instance Server Settings editor tab
-- **2027-01-01** — Add CurseForge mod manager for ARK Survival Ascended
-- **2027-01-01** — Add Copy button to Delete Instance confirmation modal
 - **2027-01-01** — Move Demo toggle to single-click topbar slider
 - **2027-01-01** — Add admin per-session Demo Sandbox toggle
 - **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
