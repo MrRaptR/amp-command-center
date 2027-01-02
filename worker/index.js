@@ -1131,31 +1131,59 @@ async function handleApi(req, env, urlObj, ctx) {
     if (!hasPermission(user, 'instances:power')) return errorResponse(403, 'Missing required permission: instances:power');
     const action = String((await readJsonBody(req)).action || '').toLowerCase();
     if (!['start', 'stop', 'restart'].includes(action)) return errorResponse(400, 'Invalid power action.');
+    let effectiveAction = action;
     if (live) {
-      const { ads } = await fetchAdsInstancesWithRetry(cfg, 3);
+      const { ads, rawTargets } = await fetchAdsInstancesWithRetry(cfg, 3);
+      const child = unwrapAmpTargets(rawTargets)
+        .flatMap((t) => (Array.isArray(t.AvailableInstances) ? t.AvailableInstances : []))
+        .find((i) => i.Module !== 'ADS' && (i.InstanceID === instId || i.InstanceName === instId));
+      if (!child) return errorResponse(404, 'Instance not found.');
+      const checkAction = (res, label) => {
+        if (res && (res.Status === false || res.status === false)) {
+          throw new Error(res.Reason || res.reason || ('AMP rejected ' + label + '.'));
+        }
+      };
       const coreMap = { start: 'Core/Start', stop: 'Core/Stop', restart: 'Core/Restart' };
-      try {
-        await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, coreMap[action], {});
-      } catch {
-        const target = (await fetchLiveInstances(cfg, db, ctx)).find((i) => i.id === instId);
-        if (!target) return errorResponse(404, 'Instance not found.');
-        const epMap = { start: 'ADSModule/StartInstance', stop: 'ADSModule/StopInstance', restart: 'ADSModule/RestartInstance' };
-        await ampPost(ads.cleanUrl + '/API/' + epMap[action], { SESSIONID: ads.sessionId, InstanceName: target.instanceName });
+      const epMap = { start: 'ADSModule/StartInstance', stop: 'ADSModule/StopInstance', restart: 'ADSModule/RestartInstance' };
+      const appState = child.AppState !== undefined && child.AppState !== null ? Number(child.AppState) : null;
+      if (action === 'restart' && (!child.Running || appState === 0)) {
+        effectiveAction = 'start';
+      }
+      let coreHandled = false;
+      if (child.Running) {
+        try {
+          if (action === 'restart' && appState === null) {
+            try {
+              const st = await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, 'Core/GetStatus', {});
+              if (Number(st?.State) === 0) effectiveAction = 'start';
+            } catch { /* fall through to action call */ }
+          }
+          const r = await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, coreMap[effectiveAction], {});
+          checkAction(r, coreMap[effectiveAction]);
+          coreHandled = true;
+        } catch (coreErr) {
+          console.warn(JSON.stringify({ level: 'warn', path: pathname, instance: instId, action: effectiveAction, coreError: String(coreErr?.message || coreErr) }));
+        }
+      }
+      if (!coreHandled) {
+        const r = await ampPost(ads.cleanUrl + '/API/' + epMap[effectiveAction], { SESSIONID: ads.sessionId, InstanceName: child.InstanceName });
+        checkAction(r, epMap[effectiveAction]);
       }
       try { await db.prepare('DELETE FROM live_cache WHERE id = 1').run(); } catch { /* ignore */ }
     } else {
       const inst = await getDemoInstanceRaw(db, instId);
       if (!inst) return errorResponse(404, 'Instance not found.');
       const now = new Date().toISOString();
-      if (action === 'start') { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 12; inst.cpuPercent = 24.5; inst.tps = inst.module === 'Counter-Strike 2' ? 64 : 20; inst.events.unshift({ ts: now, type: 'start', message: user.username + ' started the instance' }); }
-      else if (action === 'stop') { inst.status = 'stopped'; inst.running = false; inst.uptimeSeconds = 0; inst.cpuPercent = 0.2; inst.playersOnline = 0; inst.tps = 0; inst.events.unshift({ ts: now, type: 'stop', message: user.username + ' stopped the instance' }); }
+      if (action === 'restart' && !inst.running) effectiveAction = 'start';
+      if (effectiveAction === 'start') { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 12; inst.cpuPercent = 24.5; inst.tps = inst.module === 'Counter-Strike 2' ? 64 : 20; inst.events.unshift({ ts: now, type: 'start', message: user.username + ' started the instance' }); }
+      else if (effectiveAction === 'stop') { inst.status = 'stopped'; inst.running = false; inst.uptimeSeconds = 0; inst.cpuPercent = 0.2; inst.playersOnline = 0; inst.tps = 0; inst.events.unshift({ ts: now, type: 'stop', message: user.username + ' stopped the instance' }); }
       else { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 4; inst.restarts24h = (inst.restarts24h || 0) + 1; inst.events.unshift({ ts: now, type: 'restart', message: user.username + ' restarted the instance' }); }
-      inst.console.push({ ts: now, source: 'AMP', level: action === 'start' ? 'info' : 'warn', message: action + ' requested by ' + user.username + '.' });
+      inst.console.push({ ts: now, source: 'AMP', level: effectiveAction === 'start' ? 'info' : 'warn', message: effectiveAction + ' requested by ' + user.username + '.' });
       inst.events = inst.events.slice(0, 20); inst.console = inst.console.slice(-80);
       await saveDemoInstance(db, inst);
     }
-    await addAudit(db, { actor: user.username, action: 'instance_' + action, target: instId, detail: 'Executed ' + action + ' command.', mode: live ? 'live' : 'demo' });
-    return jsonResponse({ ok: true, action });
+    await addAudit(db, { actor: user.username, action: 'instance_' + effectiveAction, target: instId, detail: 'Executed ' + effectiveAction + ' command' + (effectiveAction !== action ? ' (auto-promoted from ' + action + ' while stopped).' : '.'), mode: live ? 'live' : 'demo' });
+    return jsonResponse({ ok: true, action: effectiveAction });
   }
   const consoleMatch = pathname.match(/^\/api\/instances\/([^/]+)\/console$/);
   if (consoleMatch && method === 'GET') {

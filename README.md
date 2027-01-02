@@ -251,7 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-02** — Add ARK SA player movement speed and weight per-level sliders
+- **2027-01-01** — Add ARK SA player movement speed and weight per-level sliders
 - **2027-01-01** — Sync live Worker (CurseForge, Server Settings, ARK INI rates, speed leveling toggle)
 - **2027-01-01** — Expose ARK SA gameplay rates and multipliers in Server Settings
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
