@@ -83,7 +83,7 @@ function renderFieldControl(item, currentVal, canWrite) {
   return `<input class="input" id="${id}" type="text" data-cfg-node="${esc(item.node)}" data-cfg-type="text" value="${esc(currentVal)}" placeholder="${esc(item.placeholder || '')}" style="max-width:520px" ${disabled} />`;
 }
 
-export function renderSettings(container, { onRerender }) {
+export function renderSettings(container, { onRerender, onRefreshInstances }) {
   if (!hasPerm('files:read')) {
     container.innerHTML = `<div class="empty-state">${icon('lock', 'icon-lg')}<p>Your account does not have permission to view server settings.</p></div>`;
     return;
@@ -94,10 +94,13 @@ export function renderSettings(container, { onRerender }) {
   }
 
   const st = state.settings;
-  if (!st.instanceId) st.instanceId = getPreferredInstanceId();
+  st.instanceId = getPreferredInstanceId();
   const canWrite = hasPerm('files:write');
   const canPower = hasPerm('instances:power');
   const selectedInst = state.instances.find((i) => i.id === st.instanceId);
+  const instStatus = selectedInst?.status || 'stopped';
+  const isActivelyRunning = Boolean(selectedInst && ['running', 'starting', 'updating', 'sleeping'].includes(instStatus));
+  const powerBusy = st.powerBusy || null;
   const dirtyKeys = Object.keys(st.dirty || {});
   const q = (st.query || '').trim().toLowerCase();
 
@@ -132,10 +135,28 @@ export function renderSettings(container, { onRerender }) {
         </div>
       </div>
       <div class="toolbar-group" style="flex-wrap:wrap">
-        <button class="btn btn-sm" id="st-refresh-btn" type="button">${icon('refresh', 'icon-sm')} Refresh</button>
-        ${canPower && selectedInst ? `<button class="btn btn-sm" id="st-restart-btn" type="button">${icon('refresh', 'icon-sm')} Restart Instance</button>` : ''}
+        <button class="btn btn-sm" id="st-refresh-btn" type="button" ${powerBusy ? 'disabled' : ''}>${icon('refresh', 'icon-sm')} Refresh</button>
+        ${
+          canPower && selectedInst
+            ? isActivelyRunning
+              ? `<button class="btn btn-sm" id="st-restart-btn" type="button" data-power-action="restart" ${powerBusy ? 'disabled' : ''}>${icon('refresh', 'icon-sm')} ${powerBusy === 'restart' ? 'Restarting...' : 'Restart Instance'}</button>`
+              : `<button class="btn btn-sm btn-ok" id="st-restart-btn" type="button" data-power-action="start" ${powerBusy ? 'disabled' : ''}>${icon('play', 'icon-sm')} ${powerBusy === 'start' ? 'Starting...' : 'Start Instance'}</button>`
+            : ''
+        }
       </div>
     </div>
+
+    ${
+      isActivelyRunning
+        ? `<div class="info-banner warn" id="st-running-warning" role="status" style="margin-bottom:14px;justify-content:space-between;flex-wrap:wrap;gap:10px">
+             <span style="display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:0">
+               ${icon('alert', 'icon-sm')}
+               <span><strong>Instance is actively running (${esc(instStatus)}):</strong> Stop <strong>${esc(selectedInst.name)}</strong> before making changes so settings aren't overwritten when the server shuts down.</span>
+             </span>
+             ${canPower ? `<button class="btn btn-sm btn-danger" id="st-stop-btn" type="button" ${powerBusy ? 'disabled' : ''}>${icon('stop', 'icon-sm')} ${powerBusy === 'stop' ? 'Stopping...' : 'Stop Instance'}</button>` : ''}
+           </div>`
+        : ''
+    }
 
     <div class="info-banner" style="margin-bottom:14px">
       ${icon('settings', 'icon-sm')}
@@ -233,7 +254,7 @@ export function renderSettings(container, { onRerender }) {
   syncDirtyBar();
 
   container.querySelector('#st-instance-select')?.addEventListener('change', async (e) => {
-    await loadSettings(e.target.value);
+    await Promise.all([onRefreshInstances ? onRefreshInstances({ skipRender: true }) : Promise.resolve(), loadSettings(e.target.value)]);
     onRerender();
   });
 
@@ -256,7 +277,7 @@ export function renderSettings(container, { onRerender }) {
   });
 
   container.querySelector('#st-refresh-btn')?.addEventListener('click', async () => {
-    await loadSettings(st.instanceId);
+    await Promise.all([onRefreshInstances ? onRefreshInstances({ skipRender: true }) : Promise.resolve(), loadSettings(st.instanceId)]);
     onRerender();
   });
 
@@ -266,14 +287,35 @@ export function renderSettings(container, { onRerender }) {
     onRerender();
   });
 
-  container.querySelector('#st-restart-btn')?.addEventListener('click', async () => {
-    if (!selectedInst) return;
+  const runPowerAction = async (requestedAction) => {
+    if (!selectedInst || st.powerBusy) return;
+    if (requestedAction !== 'stop' && Object.keys(st.dirty || {}).length > 0) {
+      toast('Save or discard your unsaved changes before restarting/starting so they take effect.', 'warn');
+      return;
+    }
+    st.powerBusy = requestedAction;
+    onRerender();
     try {
-      await api.powerAction(selectedInst.id, 'restart');
-      toast(`Restart signal sent to "${selectedInst.name}".`, 'ok');
+      const res = await api.powerAction(selectedInst.id, requestedAction);
+      const effective = res?.action || requestedAction;
+      const pastLabel = effective === 'start' ? 'Start' : effective === 'stop' ? 'Stop' : 'Restart';
+      toast(`${pastLabel} signal sent to "${selectedInst.name}".`, 'ok');
+      await onRefreshInstances?.({ skipRender: true });
     } catch (err) {
       toast(err.message, 'error');
+    } finally {
+      st.powerBusy = null;
+      onRerender();
     }
+  };
+
+  container.querySelector('#st-restart-btn')?.addEventListener('click', (e) => {
+    const action = e.currentTarget.dataset.powerAction || (isActivelyRunning ? 'restart' : 'start');
+    runPowerAction(action);
+  });
+
+  container.querySelector('#st-stop-btn')?.addEventListener('click', () => {
+    runPowerAction('stop');
   });
 
   container.querySelectorAll('[data-cfg-node]').forEach((el) => {

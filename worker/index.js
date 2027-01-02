@@ -1131,31 +1131,59 @@ async function handleApi(req, env, urlObj, ctx) {
     if (!hasPermission(user, 'instances:power')) return errorResponse(403, 'Missing required permission: instances:power');
     const action = String((await readJsonBody(req)).action || '').toLowerCase();
     if (!['start', 'stop', 'restart'].includes(action)) return errorResponse(400, 'Invalid power action.');
+    let effectiveAction = action;
     if (live) {
-      const { ads } = await fetchAdsInstancesWithRetry(cfg, 3);
+      const { ads, rawTargets } = await fetchAdsInstancesWithRetry(cfg, 3);
+      const child = unwrapAmpTargets(rawTargets)
+        .flatMap((t) => (Array.isArray(t.AvailableInstances) ? t.AvailableInstances : []))
+        .find((i) => i.Module !== 'ADS' && (i.InstanceID === instId || i.InstanceName === instId));
+      if (!child) return errorResponse(404, 'Instance not found.');
+      const checkAction = (res, label) => {
+        if (res && (res.Status === false || res.status === false)) {
+          throw new Error(res.Reason || res.reason || ('AMP rejected ' + label + '.'));
+        }
+      };
       const coreMap = { start: 'Core/Start', stop: 'Core/Stop', restart: 'Core/Restart' };
-      try {
-        await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, coreMap[action], {});
-      } catch {
-        const target = (await fetchLiveInstances(cfg, db, ctx)).find((i) => i.id === instId);
-        if (!target) return errorResponse(404, 'Instance not found.');
-        const epMap = { start: 'ADSModule/StartInstance', stop: 'ADSModule/StopInstance', restart: 'ADSModule/RestartInstance' };
-        await ampPost(ads.cleanUrl + '/API/' + epMap[action], { SESSIONID: ads.sessionId, InstanceName: target.instanceName });
+      const epMap = { start: 'ADSModule/StartInstance', stop: 'ADSModule/StopInstance', restart: 'ADSModule/RestartInstance' };
+      const appState = child.AppState !== undefined && child.AppState !== null ? Number(child.AppState) : null;
+      if (action === 'restart' && (!child.Running || appState === 0)) {
+        effectiveAction = 'start';
+      }
+      let coreHandled = false;
+      if (child.Running) {
+        try {
+          if (action === 'restart' && appState === null) {
+            try {
+              const st = await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, 'Core/GetStatus', {});
+              if (Number(st?.State) === 0) effectiveAction = 'start';
+            } catch { /* fall through to action call */ }
+          }
+          const r = await ampCallInstanceWithAds(ads.cleanUrl, cfg, instId, coreMap[effectiveAction], {});
+          checkAction(r, coreMap[effectiveAction]);
+          coreHandled = true;
+        } catch (coreErr) {
+          console.warn(JSON.stringify({ level: 'warn', path: pathname, instance: instId, action: effectiveAction, coreError: String(coreErr?.message || coreErr) }));
+        }
+      }
+      if (!coreHandled) {
+        const r = await ampPost(ads.cleanUrl + '/API/' + epMap[effectiveAction], { SESSIONID: ads.sessionId, InstanceName: child.InstanceName });
+        checkAction(r, epMap[effectiveAction]);
       }
       try { await db.prepare('DELETE FROM live_cache WHERE id = 1').run(); } catch { /* ignore */ }
     } else {
       const inst = await getDemoInstanceRaw(db, instId);
       if (!inst) return errorResponse(404, 'Instance not found.');
       const now = new Date().toISOString();
-      if (action === 'start') { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 12; inst.cpuPercent = 24.5; inst.tps = inst.module === 'Counter-Strike 2' ? 64 : 20; inst.events.unshift({ ts: now, type: 'start', message: user.username + ' started the instance' }); }
-      else if (action === 'stop') { inst.status = 'stopped'; inst.running = false; inst.uptimeSeconds = 0; inst.cpuPercent = 0.2; inst.playersOnline = 0; inst.tps = 0; inst.events.unshift({ ts: now, type: 'stop', message: user.username + ' stopped the instance' }); }
+      if (action === 'restart' && !inst.running) effectiveAction = 'start';
+      if (effectiveAction === 'start') { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 12; inst.cpuPercent = 24.5; inst.tps = inst.module === 'Counter-Strike 2' ? 64 : 20; inst.events.unshift({ ts: now, type: 'start', message: user.username + ' started the instance' }); }
+      else if (effectiveAction === 'stop') { inst.status = 'stopped'; inst.running = false; inst.uptimeSeconds = 0; inst.cpuPercent = 0.2; inst.playersOnline = 0; inst.tps = 0; inst.events.unshift({ ts: now, type: 'stop', message: user.username + ' stopped the instance' }); }
       else { inst.status = 'running'; inst.running = true; inst.uptimeSeconds = 4; inst.restarts24h = (inst.restarts24h || 0) + 1; inst.events.unshift({ ts: now, type: 'restart', message: user.username + ' restarted the instance' }); }
-      inst.console.push({ ts: now, source: 'AMP', level: action === 'start' ? 'info' : 'warn', message: action + ' requested by ' + user.username + '.' });
+      inst.console.push({ ts: now, source: 'AMP', level: effectiveAction === 'start' ? 'info' : 'warn', message: effectiveAction + ' requested by ' + user.username + '.' });
       inst.events = inst.events.slice(0, 20); inst.console = inst.console.slice(-80);
       await saveDemoInstance(db, inst);
     }
-    await addAudit(db, { actor: user.username, action: 'instance_' + action, target: instId, detail: 'Executed ' + action + ' command.', mode: live ? 'live' : 'demo' });
-    return jsonResponse({ ok: true, action });
+    await addAudit(db, { actor: user.username, action: 'instance_' + effectiveAction, target: instId, detail: 'Executed ' + effectiveAction + ' command' + (effectiveAction !== action ? ' (auto-promoted from ' + action + ' while stopped).' : '.'), mode: live ? 'live' : 'demo' });
+    return jsonResponse({ ok: true, action: effectiveAction });
   }
   const consoleMatch = pathname.match(/^\/api\/instances\/([^/]+)\/console$/);
   if (consoleMatch && method === 'GET') {
@@ -1725,38 +1753,54 @@ async function handleApi(req, env, urlObj, ctx) {
   }
 
   const CF_APP_NODES = {
-    modslist: 'GenericModule.App.AppSettings.modslist',
-    mods: 'GenericModule.App.AppSettings.mods',
-    passivemodslist: 'GenericModule.App.AppSettings.passivemodslist',
-    passivemods: 'GenericModule.App.AppSettings.passivemods',
+    modslist: 'Meta.GenericModule.modslist',
+    mods: 'Meta.GenericModule.mods',
+    passivemodslist: 'Meta.GenericModule.passivemodslist',
+    passivemods: 'Meta.GenericModule.passivemods',
   };
 
+  function extractAmpConfigValue(res) {
+    if (res === null || res === undefined) return '';
+    if (typeof res === 'string' || typeof res === 'number' || typeof res === 'boolean') return String(res);
+    const inner = res.result && typeof res.result === 'object' ? res.result : res;
+    const v = inner.CurrentValue ?? inner.currentValue ?? inner.Value ?? inner.value ?? res.CurrentValue ?? res.Value ?? res.value ?? res.result ?? '';
+    return (v && typeof v === 'object') ? '' : String(v);
+  }
+
   async function readAmpCurseForgeState(sess) {
-    // 1. Official AMP GenericModule per-field nodes: GenericModule.App.AppSettings.<field>
-    try {
-      const mRes = await sess.call('Core/GetConfig', { node: CF_APP_NODES.modslist });
-      let pVal = '';
+    // 1. Official AMP GenericModule manifest nodes: Meta.GenericModule.<field>
+    for (const [mode, prefix] of [
+      ['meta', 'Meta.GenericModule.'],
+      ['nodes', 'GenericModule.App.AppSettings.'],
+      ['custom', 'GenericModule.Custom.'],
+    ]) {
       try {
-        const pRes = await sess.call('Core/GetConfig', { node: CF_APP_NODES.passivemodslist });
-        pVal = String(pRes?.value ?? pRes?.result ?? '');
-      } catch { /* passivemodslist optional */ }
-      return {
-        mode: 'nodes',
-        supported: true,
-        modslist: String(mRes?.value ?? mRes?.result ?? ''),
-        passivemodslist: pVal,
-        settings: null,
-      };
-    } catch { /* try JSON blob or alternate nodes */ }
+        const mRes = await sess.call('Core/GetConfig', { node: prefix + 'modslist' });
+        let pVal = '';
+        try {
+          const pRes = await sess.call('Core/GetConfig', { node: prefix + 'passivemodslist' });
+          pVal = extractAmpConfigValue(pRes);
+        } catch { /* passivemodslist optional */ }
+        return {
+          mode,
+          prefix,
+          supported: true,
+          modslist: extractAmpConfigValue(mRes),
+          passivemodslist: pVal,
+          settings: null,
+        };
+      } catch { /* try next prefix */ }
+    }
 
     // 2. Fallback: GenericModule.App.AppSettings JSON blob
     try {
       const rawRes = await sess.call('Core/GetConfig', { node: 'GenericModule.App.AppSettings' });
-      const rawVal = rawRes?.value ?? rawRes?.result ?? rawRes;
+      const rawVal = rawRes?.CurrentValue ?? rawRes?.Value ?? rawRes?.value ?? rawRes?.result ?? rawRes;
       const obj = typeof rawVal === 'string' ? (rawVal.trim() ? JSON.parse(rawVal) : {}) : (rawVal && typeof rawVal === 'object' ? { ...rawVal } : {});
       if ('modslist' in obj || 'passivemodslist' in obj) {
         return {
           mode: 'blob',
+          prefix: '',
           supported: true,
           modslist: String(obj.modslist || ''),
           passivemodslist: String(obj.passivemodslist || ''),
@@ -1765,49 +1809,28 @@ async function handleApi(req, env, urlObj, ctx) {
       }
     } catch { /* ignore */ }
 
-    // 3. Fallback: check GenericModule.Custom.* nodes
-    try {
-      const mRes = await sess.call('Core/GetConfig', { node: 'GenericModule.Custom.modslist' });
-      let pVal = '';
-      try {
-        const pRes = await sess.call('Core/GetConfig', { node: 'GenericModule.Custom.passivemodslist' });
-        pVal = String(pRes?.value ?? pRes?.result ?? '');
-      } catch { /* optional */ }
-      return {
-        mode: 'custom',
-        supported: true,
-        modslist: String(mRes?.value ?? mRes?.result ?? ''),
-        passivemodslist: pVal,
-        settings: null,
-      };
-    } catch { /* ignore */ }
-
-    // 4. Not an ARK SA / CurseForge-configured GenericModule instance
-    return { mode: 'none', supported: false, modslist: '', passivemodslist: '', settings: null };
+    // 3. Not an ARK SA / CurseForge-configured GenericModule instance
+    return { mode: 'none', prefix: '', supported: false, modslist: '', passivemodslist: '', settings: null };
   }
 
   async function writeAmpCurseForgeState(sess, ampState, nextActive, nextPassive) {
     const activeCsv = nextActive.join(',');
     const passiveCsv = nextPassive.join(',');
+    const modsBool = nextActive.length > 0 ? 'true' : 'false';
+    const passiveBool = nextPassive.length > 0 ? 'true' : 'false';
     const modsFlag = nextActive.length > 0 ? '-mods={{modslist}} ' : '';
     const passiveFlag = nextPassive.length > 0 ? '-passivemods={{passivemodslist}} ' : '';
 
-    if (ampState.mode === 'nodes') {
-      await sess.call('Core/SetConfig', { node: CF_APP_NODES.modslist, value: activeCsv });
-      await sess.call('Core/SetConfig', { node: CF_APP_NODES.mods, value: modsFlag });
+    if (ampState.mode === 'meta' || ampState.mode === 'nodes' || ampState.mode === 'custom') {
+      const prefix = ampState.prefix || (ampState.mode === 'meta' ? 'Meta.GenericModule.' : ampState.mode === 'custom' ? 'GenericModule.Custom.' : 'GenericModule.App.AppSettings.');
+      const flagVal = ampState.mode === 'meta' ? modsBool : modsFlag;
+      const pFlagVal = ampState.mode === 'meta' ? passiveBool : passiveFlag;
+      await sess.call('Core/SetConfig', { node: prefix + 'modslist', value: activeCsv });
+      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: flagVal });
       try {
-        await sess.call('Core/SetConfig', { node: CF_APP_NODES.passivemodslist, value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: CF_APP_NODES.passivemods, value: passiveFlag });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemodslist', value: passiveCsv });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: pFlagVal });
       } catch { /* passivemods optional */ }
-      return;
-    }
-    if (ampState.mode === 'custom') {
-      await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.modslist', value: activeCsv });
-      await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.mods', value: modsFlag });
-      try {
-        await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.passivemodslist', value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.passivemods', value: passiveFlag });
-      } catch { /* optional */ }
       return;
     }
     if (ampState.mode === 'blob' && ampState.settings) {

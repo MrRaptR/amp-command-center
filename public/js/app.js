@@ -93,7 +93,7 @@ async function switchTab(tab) {
   } else if (tab === 'plugins') {
     await initPluginsView();
   } else if (tab === 'settings') {
-    await loadSettings();
+    await Promise.all([refreshInstances(), loadSettings()]);
   } else if (tab === 'analytics') {
     await loadAnalytics();
   } else if (tab === 'accounts') {
@@ -188,7 +188,13 @@ function renderMainBody() {
   } else if (state.activeTab === 'plugins') {
     renderPlugins(body, { onRerender: renderMainBody });
   } else if (state.activeTab === 'settings') {
-    renderSettings(body, { onRerender: renderMainBody });
+    renderSettings(body, {
+      onRerender: renderMainBody,
+      onRefreshInstances: async ({ skipRender = false } = {}) => {
+        await refreshInstances();
+        if (!skipRender) render();
+      },
+    });
   } else if (state.activeTab === 'analytics') {
     renderAnalytics(body, { onRerender: renderMainBody });
   } else if (state.activeTab === 'accounts') {
