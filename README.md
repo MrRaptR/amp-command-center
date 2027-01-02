@@ -258,7 +258,6 @@ local edits (testing branch)
 - **2027-01-01** — Expose ARK SA gameplay rates and multipliers in Server Settings
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
 - **2027-01-01** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
-- **2027-01-01** — Add AMP-style per-instance Server Settings editor tab
 - **2027-01-01** — Move Demo toggle to single-click topbar slider
 - **2027-01-01** — Add admin per-session Demo Sandbox toggle
 - **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
@@ -266,4 +265,5 @@ local edits (testing branch)
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
 - **2027-01-01** — Add testing branch workflow and automated CI suite
 - **2027-01-01** — Auto-update README with major features
+- **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
 <!-- AUTO_FEATURES_END -->
