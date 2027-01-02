@@ -1816,20 +1816,16 @@ async function handleApi(req, env, urlObj, ctx) {
   async function writeAmpCurseForgeState(sess, ampState, nextActive, nextPassive) {
     const activeCsv = nextActive.join(',');
     const passiveCsv = nextPassive.join(',');
-    const modsBool = nextActive.length > 0 ? 'true' : 'false';
-    const passiveBool = nextPassive.length > 0 ? 'true' : 'false';
     const modsFlag = nextActive.length > 0 ? '-mods={{modslist}} ' : '';
     const passiveFlag = nextPassive.length > 0 ? '-passivemods={{passivemodslist}} ' : '';
 
     if (ampState.mode === 'meta' || ampState.mode === 'nodes' || ampState.mode === 'custom') {
       const prefix = ampState.prefix || (ampState.mode === 'meta' ? 'Meta.GenericModule.' : ampState.mode === 'custom' ? 'GenericModule.Custom.' : 'GenericModule.App.AppSettings.');
-      const flagVal = ampState.mode === 'meta' ? modsBool : modsFlag;
-      const pFlagVal = ampState.mode === 'meta' ? passiveBool : passiveFlag;
       await sess.call('Core/SetConfig', { node: prefix + 'modslist', value: activeCsv });
-      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: flagVal });
+      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: modsFlag });
       try {
         await sess.call('Core/SetConfig', { node: prefix + 'passivemodslist', value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: pFlagVal });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: passiveFlag });
       } catch { /* passivemods optional */ }
       return;
     }

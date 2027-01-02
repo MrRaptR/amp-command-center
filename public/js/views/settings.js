@@ -34,8 +34,20 @@ export async function loadSettings(targetInstanceId = null) {
   }
 }
 
-function isCheckedValue(val) {
-  const s = String(val ?? '').trim().toLowerCase();
+function hasEnumBoolValues(item) {
+  const ev = item?.enumValues;
+  return Boolean(ev && typeof ev === 'object' && Object.prototype.hasOwnProperty.call(ev, 'True') && Object.prototype.hasOwnProperty.call(ev, 'False'));
+}
+
+function isCheckedValue(val, item) {
+  const raw = String(val ?? '');
+  if (hasEnumBoolValues(item)) {
+    const tVal = String(item.enumValues.True ?? '');
+    if (tVal !== '' && raw === tVal) return true;
+    const fVal = String(item.enumValues.False ?? '');
+    if (raw === fVal) return false;
+  }
+  const s = raw.trim().toLowerCase();
   return s === 'true' || s === '1' || s === 'yes' || s === 'on';
 }
 
@@ -43,7 +55,7 @@ function renderFieldControl(item, currentVal, canWrite) {
   const disabled = !canWrite || item.readOnly ? 'disabled' : '';
   const id = `cfg-${item.node.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   if (item.inputType === 'checkbox') {
-    const checked = isCheckedValue(currentVal);
+    const checked = isCheckedValue(currentVal, item);
     return `<label class="check-item" style="margin:0;padding:6px 10px;border:1px solid var(--border);border-radius:8px;width:fit-content">
       <input type="checkbox" id="${id}" data-cfg-node="${esc(item.node)}" data-cfg-type="checkbox" ${checked ? 'checked' : ''} ${disabled} />
       <span>${checked ? 'Enabled' : 'Disabled'}</span>
@@ -321,9 +333,14 @@ export function renderSettings(container, { onRerender, onRefreshInstances }) {
   container.querySelectorAll('[data-cfg-node]').forEach((el) => {
     const node = el.dataset.cfgNode;
     const type = el.dataset.cfgType;
-    const original = st.items.find((x) => x.node === node)?.value ?? '';
+    const itemObj = st.items.find((x) => x.node === node);
+    const original = itemObj?.value ?? '';
     const onChange = () => {
-      const nextVal = type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
+      const nextVal = type === 'checkbox'
+        ? (hasEnumBoolValues(itemObj)
+            ? (el.checked ? String(itemObj.enumValues.True ?? 'true') : String(itemObj.enumValues.False ?? ''))
+            : (el.checked ? 'true' : 'false'))
+        : el.value;
       if (type === 'password' && !nextVal) {
         delete st.dirty[node];
       } else if (type !== 'password' && String(nextVal) === String(original)) {
