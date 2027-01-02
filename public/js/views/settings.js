@@ -128,17 +128,7 @@ export function renderSettings(container, { onRerender }) {
       <span><strong>${st.source === 'amp' ? (st.scope === 'game-only' ? 'Game Configs Only (Editorial Access)' : 'Live AMP Configuration') : 'Demo Sandbox Configuration'}:</strong> ${st.scope === 'game-only' ? 'Showing editable game configuration variables for your assigned instance (AMP system, backup, security, and update settings are admin-only).' : 'Edit game and server settings directly through AMP\'s schema.'} Some changes require restarting the instance to take effect.</span>
     </div>
 
-    ${
-      dirtyKeys.length > 0 && canWrite
-        ? `<div class="info-banner warn" style="margin-bottom:14px;justify-content:space-between;flex-wrap:wrap;position:sticky;top:64px;z-index:10">
-             <span><strong>${dirtyKeys.length}</strong> unsaved change${dirtyKeys.length === 1 ? '' : 's'} ready to save.</span>
-             <div style="display:flex;gap:8px">
-               <button type="button" class="btn btn-sm" id="st-discard-btn">Discard</button>
-               <button type="button" class="btn btn-sm btn-primary" id="st-save-btn" ${st.saving ? 'disabled' : ''}>${icon('check', 'icon-sm')} ${st.saving ? 'Saving...' : `Save Changes (${dirtyKeys.length})`}</button>
-             </div>
-           </div>`
-        : ''
-    }
+    <div id="st-dirty-slot"></div>
 
     ${
       st.categories.length > 1
@@ -165,11 +155,11 @@ export function renderSettings(container, { onRerender }) {
                           const isDirty = Object.prototype.hasOwnProperty.call(st.dirty, item.node);
                           const val = isDirty ? st.dirty[item.node] : item.value;
                           return `
-                            <div style="padding:10px 12px;border-radius:10px;border:1px solid ${isDirty ? 'var(--accent)' : 'var(--border)'};background:${isDirty ? 'var(--accent-soft)' : 'var(--surface-sunken)'}">
+                            <div data-cfg-row="${esc(item.node)}" style="padding:10px 12px;border-radius:10px;border:1px solid ${isDirty ? 'var(--accent)' : 'var(--border)'};background:${isDirty ? 'var(--accent-soft)' : 'var(--surface-sunken)'}">
                               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
                                 <label for="cfg-${item.node.replace(/[^a-zA-Z0-9_-]/g, '_')}" style="font-weight:600;font-size:0.88rem;margin:0">${esc(item.displayName)}</label>
                                 <div style="display:flex;align-items:center;gap:6px">
-                                  ${isDirty ? `<span class="badge badge-info">Modified</span>` : ''}
+                                  <span class="badge badge-info" data-cfg-modified style="display:${isDirty ? 'inline-flex' : 'none'}">Modified</span>
                                   ${item.readOnly ? `<span class="badge badge-neutral">Read-only</span>` : ''}
                                   <code class="mono" style="font-size:0.7rem;color:var(--text-muted)">${esc(item.node)}</code>
                                 </div>
@@ -186,14 +176,62 @@ export function renderSettings(container, { onRerender }) {
     }
   `;
 
+  const syncDirtyBar = () => {
+    const slot = container.querySelector('#st-dirty-slot');
+    if (!slot) return;
+    const count = Object.keys(st.dirty || {}).length;
+    if (!count || !canWrite) {
+      slot.innerHTML = '';
+      return;
+    }
+    slot.innerHTML = `<div class="info-banner warn" style="margin-bottom:14px;justify-content:space-between;flex-wrap:wrap;position:sticky;top:64px;z-index:10">
+      <span><strong>${count}</strong> unsaved change${count === 1 ? '' : 's'} ready to save.</span>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="btn btn-sm" id="st-discard-btn">Discard</button>
+        <button type="button" class="btn btn-sm btn-primary" id="st-save-btn" ${st.saving ? 'disabled' : ''}>${icon('check', 'icon-sm')} ${st.saving ? 'Saving...' : `Save Changes (${count})`}</button>
+      </div>
+    </div>`;
+    slot.querySelector('#st-discard-btn')?.addEventListener('click', () => {
+      st.dirty = {};
+      onRerender();
+    });
+    slot.querySelector('#st-save-btn')?.addEventListener('click', async () => {
+      const changes = Object.entries(st.dirty).map(([node, value]) => ({ node, value }));
+      if (!changes.length) return;
+      st.saving = true;
+      syncDirtyBar();
+      try {
+        const res = await api.saveAmpSettings(st.instanceId, changes);
+        if (res.failed?.length) {
+          toast(`Saved ${res.applied.length} setting(s), ${res.failed.length} failed (${res.failed[0].error}).`, 'warn');
+        } else {
+          toast(`Saved ${res.applied.length} setting(s) to AMP. Restart the instance if required.`, 'ok');
+        }
+        await loadSettings(st.instanceId);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        st.saving = false;
+        onRerender();
+      }
+    });
+  };
+  syncDirtyBar();
+
   container.querySelector('#st-instance-select')?.addEventListener('change', async (e) => {
     await loadSettings(e.target.value);
     onRerender();
   });
 
   container.querySelector('#st-search')?.addEventListener('input', (e) => {
+    const pos = e.target.selectionStart ?? e.target.value.length;
     st.query = e.target.value;
     onRerender();
+    const nextSearch = container.querySelector('#st-search');
+    if (nextSearch) {
+      nextSearch.focus();
+      try { nextSearch.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
   });
 
   container.querySelectorAll('[data-st-cat]').forEach((btn) => {
@@ -241,34 +279,16 @@ export function renderSettings(container, { onRerender }) {
         const span = el.parentElement?.querySelector('span');
         if (span) span.textContent = el.checked ? 'Enabled' : 'Disabled';
       }
-      onRerender();
+      const isDirty = Object.prototype.hasOwnProperty.call(st.dirty, node);
+      const row = el.closest('[data-cfg-row]');
+      if (row) {
+        row.style.borderColor = isDirty ? 'var(--accent)' : 'var(--border)';
+        row.style.background = isDirty ? 'var(--accent-soft)' : 'var(--surface-sunken)';
+        const badge = row.querySelector('[data-cfg-modified]');
+        if (badge) badge.style.display = isDirty ? 'inline-flex' : 'none';
+      }
+      syncDirtyBar();
     };
     el.addEventListener(type === 'checkbox' || type === 'enum' ? 'change' : 'input', onChange);
-  });
-
-  container.querySelector('#st-discard-btn')?.addEventListener('click', () => {
-    st.dirty = {};
-    onRerender();
-  });
-
-  container.querySelector('#st-save-btn')?.addEventListener('click', async () => {
-    const changes = Object.entries(st.dirty).map(([node, value]) => ({ node, value }));
-    if (!changes.length) return;
-    st.saving = true;
-    onRerender();
-    try {
-      const res = await api.saveAmpSettings(st.instanceId, changes);
-      if (res.failed?.length) {
-        toast(`Saved ${res.applied.length} setting(s), ${res.failed.length} failed (${res.failed[0].error}).`, 'warn');
-      } else {
-        toast(`Saved ${res.applied.length} setting(s) to AMP. Restart the instance if required.`, 'ok');
-      }
-      await loadSettings(st.instanceId);
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      st.saving = false;
-      onRerender();
-    }
   });
 }

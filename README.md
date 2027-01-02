@@ -251,7 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-02** — Expose ARK SA gameplay rates and multipliers in Server Settings
+- **2027-01-01** — Expose ARK SA gameplay rates and multipliers in Server Settings
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
 - **2027-01-01** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
 - **2027-01-01** — Add AMP-style per-instance Server Settings editor tab
