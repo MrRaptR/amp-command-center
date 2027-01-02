@@ -60,6 +60,20 @@ function renderFieldControl(item, currentVal, canWrite) {
   if (item.inputType === 'textarea') {
     return `<textarea class="textarea mono" id="${id}" data-cfg-node="${esc(item.node)}" data-cfg-type="textarea" rows="3" placeholder="${esc(item.placeholder || '')}" ${disabled}>${esc(currentVal)}</textarea>`;
   }
+  if (item.inputType === 'range') {
+    const min = item.min ?? 0;
+    const max = item.max ?? 100;
+    const step = item.step ?? 'any';
+    const numVal = currentVal === '' ? (item.defaultValue ?? min) : currentVal;
+    return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:560px">
+      <input type="range" min="${esc(min)}" max="${esc(max)}" step="${esc(step)}" value="${esc(numVal)}" data-cfg-range-for="${esc(item.node)}" style="flex:1;min-width:160px;accent-color:var(--accent);cursor:pointer" aria-label="${esc(item.displayName)} slider" ${disabled} />
+      <div style="display:flex;align-items:center;gap:6px">
+        <input class="input tabular" id="${id}" type="number" min="${esc(min)}" max="${esc(max)}" step="${esc(step)}" data-cfg-node="${esc(item.node)}" data-cfg-type="range" value="${esc(numVal)}" placeholder="${esc(item.placeholder || '')}" style="width:96px" ${disabled} />
+        ${item.unit ? `<span class="text-muted" style="font-size:0.82rem;white-space:nowrap">${esc(item.unit)}</span>` : ''}
+      </div>
+      <span class="text-muted tabular" style="font-size:0.75rem;white-space:nowrap">${esc(min)}–${esc(max)}${item.unit ? ` ${esc(item.unit)}` : ''}</span>
+    </div>`;
+  }
   if (item.inputType === 'number') {
     return `<input class="input tabular" id="${id}" type="number" step="any" data-cfg-node="${esc(item.node)}" data-cfg-type="number" value="${esc(currentVal)}" placeholder="${esc(item.placeholder || '')}" style="max-width:220px" ${disabled} />`;
   }
@@ -279,6 +293,10 @@ export function renderSettings(container, { onRerender }) {
         const span = el.parentElement?.querySelector('span');
         if (span) span.textContent = el.checked ? 'Enabled' : 'Disabled';
       }
+      if (type === 'range') {
+        const slider = container.querySelector(`[data-cfg-range-for="${CSS.escape(node)}"]`);
+        if (slider && el.value !== '') slider.value = el.value;
+      }
       const isDirty = Object.prototype.hasOwnProperty.call(st.dirty, node);
       const row = el.closest('[data-cfg-row]');
       if (row) {
@@ -290,5 +308,16 @@ export function renderSettings(container, { onRerender }) {
       syncDirtyBar();
     };
     el.addEventListener(type === 'checkbox' || type === 'enum' ? 'change' : 'input', onChange);
+  });
+
+  container.querySelectorAll('[data-cfg-range-for]').forEach((slider) => {
+    slider.addEventListener('input', () => {
+      const node = slider.dataset.cfgRangeFor;
+      const numInput = container.querySelector(`[data-cfg-node="${CSS.escape(node)}"]`);
+      if (numInput) {
+        numInput.value = slider.value;
+        numInput.dispatchEvent(new Event('input', { bubbles: false }));
+      }
+    });
   });
 }
