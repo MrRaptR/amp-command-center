@@ -25,6 +25,7 @@ const MC_VERSIONS = ['', '1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18
 
 const STEAM_GAME_PRESETS = [
   { appId: '440900', label: 'Conan Exiles (440900)' },
+  { appId: '2399830', label: 'ARK: Survival Ascended (CurseForge)' },
   { appId: '346110', label: 'ARK: Survival Evolved (346110)' },
   { appId: '108600', label: 'Project Zomboid (108600)' },
   { appId: '4000', label: "Garry's Mod (4000)" },
@@ -51,6 +52,10 @@ function isMinecraftInst(inst) {
   return /minecraft/i.test(`${inst?.name || ''} ${inst?.module || ''}`);
 }
 
+function isArkAscendedInst(inst) {
+  return /ark.*ascended/i.test(`${inst?.name || ''} ${inst?.module || ''}`);
+}
+
 function guessSteamAppId(inst) {
   const t = `${inst?.name || ''} ${inst?.module || ''}`.toLowerCase();
   if (/conan\s*exiles/.test(t)) return '440900';
@@ -75,10 +80,16 @@ function guessSteamAppId(inst) {
 }
 
 function getActiveSource(inst) {
-  if (state.plugins.source === 'modrinth' || state.plugins.source === 'workshop') {
+  if (
+    state.plugins.source === 'modrinth' ||
+    state.plugins.source === 'workshop' ||
+    state.plugins.source === 'curseforge'
+  ) {
     return state.plugins.source;
   }
-  return isMinecraftInst(inst) ? 'modrinth' : 'workshop';
+  if (isMinecraftInst(inst)) return 'modrinth';
+  if (isArkAscendedInst(inst)) return 'curseforge';
+  return 'workshop';
 }
 
 function getPreferredInstanceId() {
@@ -172,26 +183,88 @@ export async function searchWorkshopCatalog(pageOverride = null) {
   }
 }
 
+export async function loadCurseForgeMods(instanceId) {
+  if (!instanceId) return;
+  const cf = state.plugins.curseforge;
+  try {
+    const res = await api.getCurseForgeMods(instanceId);
+    cf.supported = Boolean(res.supported);
+    cf.configured = Boolean(res.configured);
+    cf.modsIds = res.modsIds || [];
+    cf.passiveIds = res.passiveIds || [];
+    cf.items = res.items || [];
+    if (res.gameId) cf.gameId = res.gameId;
+  } catch (err) {
+    cf.modsIds = [];
+    cf.passiveIds = [];
+    cf.items = [];
+    toast(err.message, 'error');
+  }
+}
+
+export async function searchCurseForgeCatalog(pageOverride = null) {
+  const cf = state.plugins.curseforge;
+  if (pageOverride !== null) cf.page = pageOverride;
+  cf.loading = true;
+  try {
+    const res = await api.searchCurseForge({
+      gameId: cf.gameId || '83374',
+      query: cf.query,
+      sort: cf.sort,
+      page: cf.page,
+    });
+    cf.configured = Boolean(res.configured);
+    cf.results = res.hits || [];
+    cf.totalHits = Number(res.totalHits || 0);
+    cf.page = Number(res.page || 1);
+    cf.totalPages = Number(res.totalPages || 1);
+    cf.notice = res.notice || '';
+    cf.loadedOnce = true;
+  } catch (err) {
+    toast(err.message, 'error');
+    cf.results = [];
+  } finally {
+    cf.loading = false;
+  }
+}
+
 export async function initPluginsView(targetInstanceId = null) {
   const instId = targetInstanceId || getPreferredInstanceId();
   const changedInst = targetInstanceId && targetInstanceId !== state.plugins.instanceId;
   state.plugins.instanceId = instId;
   const inst = state.instances.find((i) => i.id === instId);
   if (changedInst) {
-    state.plugins.source = isMinecraftInst(inst) ? 'modrinth' : 'workshop';
+    if (isMinecraftInst(inst)) state.plugins.source = 'modrinth';
+    else if (isArkAscendedInst(inst)) state.plugins.source = 'curseforge';
+    else state.plugins.source = 'workshop';
     state.plugins.subTab = 'browse';
     state.plugins.workshop.appId = guessSteamAppId(inst);
     state.plugins.workshop.page = 1;
     state.plugins.workshop.query = '';
+    state.plugins.workshop.loadedAppId = '';
+    state.plugins.curseforge.page = 1;
+    state.plugins.curseforge.query = '';
   }
 
-  const activeSource = getActiveSource(inst);
+  let activeSource = getActiveSource(inst);
   const tasks = [];
-  if (activeSource === 'workshop') {
+  if (activeSource === 'curseforge') {
+    if (instId && hasPerm('files:read')) tasks.push(loadCurseForgeMods(instId));
+    if (!state.plugins.curseforge.loadedOnce) tasks.push(searchCurseForgeCatalog(1));
+    await Promise.all(tasks);
+  } else if (activeSource === 'workshop') {
     if (!state.plugins.workshop.appId) state.plugins.workshop.appId = guessSteamAppId(inst);
     if (instId && hasPerm('files:read')) tasks.push(loadWorkshopMods(instId));
     await Promise.all(tasks);
-    if (state.plugins.workshop.appId && state.plugins.workshop.loadedAppId !== state.plugins.workshop.appId) {
+    // Auto-switch ARK: Survival Ascended (2399830) instances to CurseForge even if instance name omits "Ascended"
+    if (state.plugins.workshop.appId === '2399830') {
+      state.plugins.source = 'curseforge';
+      activeSource = 'curseforge';
+      const cfTasks = [];
+      if (instId && hasPerm('files:read')) cfTasks.push(loadCurseForgeMods(instId));
+      if (!state.plugins.curseforge.loadedOnce) cfTasks.push(searchCurseForgeCatalog(1));
+      await Promise.all(cfTasks);
+    } else if (state.plugins.workshop.appId && state.plugins.workshop.loadedAppId !== state.plugins.workshop.appId) {
       await searchWorkshopCatalog(1);
     }
   } else {
@@ -521,6 +594,13 @@ function renderWorkshopSection(container, { selectedInst, onRerender }) {
       });
 
       container.querySelector('#ws-game-select')?.addEventListener('change', async (e) => {
+        if (e.target.value === '2399830') {
+          state.plugins.source = 'curseforge';
+          state.plugins.subTab = 'browse';
+          await Promise.all([loadCurseForgeMods(p.instanceId), searchCurseForgeCatalog(1)]);
+          onRerender();
+          return;
+        }
         ws.appId = e.target.value;
         ws.page = 1;
         await searchWorkshopCatalog(1);
@@ -608,6 +688,269 @@ function renderWorkshopSection(container, { selectedInst, onRerender }) {
   };
 }
 
+function renderCurseForgeSection(container, { selectedInst, onRerender }) {
+  const p = state.plugins;
+  const cf = p.curseforge;
+  const canWrite = hasPerm('files:write');
+  const activeSet = new Set(cf.modsIds || []);
+  const passiveSet = new Set(cf.passiveIds || []);
+  const itemMeta = new Map((cf.items || []).map((x) => [x.id, x]));
+
+  const bannerHtml = `<div class="info-banner">${icon('puzzle', 'icon-sm')}<span><strong>ARK: Survival Ascended (CurseForge):</strong> Mods are saved directly into AMP's <code class="mono">modslist</code> / <code class="mono">passivemodslist</code> (with <code class="mono">Use Mods</code> &amp; <code class="mono">Use Passive Mods</code> managed safely). Restart the instance after saving so ARK downloads them.</span></div>`;
+
+  const quickAddHtml = canWrite
+    ? `<div class="card" style="padding:14px 16px;margin-bottom:14px">
+         <form id="cf-quick-add-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+           <label for="cf-quick-id" style="font-size:0.82rem;font-weight:600">Quick-add CurseForge Mod ID(s):</label>
+           <input class="input mono" id="cf-quick-id" type="text" placeholder="e.g. 900062, 893657 or CurseForge URL" style="flex:1 1 240px;min-width:0;max-width:420px" />
+           <button type="submit" class="btn btn-primary btn-sm" data-cf-target="add_active">${icon('plus', 'icon-sm')} Add Active</button>
+           <button type="submit" class="btn btn-sm" data-cf-target="add_passive">${icon('plus', 'icon-sm')} Add Passive</button>
+           <a class="btn btn-sm btn-ghost" href="https://www.curseforge.com/ark-survival-ascended/mods" target="_blank" rel="noopener noreferrer">${icon('external', 'icon-sm')} Open CurseForge</a>
+         </form>
+       </div>`
+    : '';
+
+  const browseHtml = `
+    ${
+      !cf.configured
+        ? `<div class="info-banner warn" style="margin-bottom:14px">${icon('shield', 'icon-sm')}<span>${esc(cf.notice || 'Live CurseForge search needs the optional CF_API_KEY Worker secret (free from console.curseforge.com). You can paste Mod IDs directly below anytime!')}</span></div>`
+        : ''
+    }
+    ${quickAddHtml}
+    <div class="toolbar" style="margin-bottom:14px">
+      <form id="cf-search-form" class="toolbar-group" style="flex:1 1 260px;min-width:0">
+        <div class="search-box" style="flex:1 1 180px;min-width:0;max-width:440px">
+          ${icon('search', 'icon-sm')}
+          <input class="input" id="cf-query" type="search" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(cf.query)}" placeholder="Search CurseForge mods or paste a Mod ID / URL..." aria-label="Search CurseForge" />
+        </div>
+        <button class="btn btn-primary btn-sm" type="submit">${icon('search', 'icon-sm')} Search</button>
+      </form>
+      <div class="toolbar-group">
+        <select class="select" id="cf-sort" style="flex:1 1 130px;min-width:0;max-width:100%;padding:6px 10px;font-size:0.82rem" aria-label="Sort CurseForge mods">
+          <option value="popularity" ${cf.sort === 'popularity' ? 'selected' : ''}>Popularity</option>
+          <option value="featured" ${cf.sort === 'featured' ? 'selected' : ''}>Featured</option>
+          <option value="downloads" ${cf.sort === 'downloads' ? 'selected' : ''}>Most Downloads</option>
+          <option value="lastupdated" ${cf.sort === 'lastupdated' ? 'selected' : ''}>Last Updated</option>
+          <option value="name" ${cf.sort === 'name' ? 'selected' : ''}>Name</option>
+        </select>
+      </div>
+    </div>
+
+    ${
+      cf.loading
+        ? `<div class="empty-state"><p>Searching CurseForge (ARK: Survival Ascended)...</p></div>`
+        : cf.results.length
+          ? `<div class="ws-meta-bar">
+               <span>${cf.totalHits.toLocaleString()} mods on CurseForge • Page ${cf.page} of ${Math.max(1, cf.totalPages)}</span>
+               <div class="toolbar-group">
+                 <button type="button" class="btn btn-sm" id="cf-prev-btn" ${cf.page <= 1 ? 'disabled' : ''}>Prev</button>
+                 <button type="button" class="btn btn-sm" id="cf-next-btn" ${cf.page >= cf.totalPages ? 'disabled' : ''}>Next</button>
+               </div>
+             </div>
+             <div class="plugin-grid">
+               ${cf.results
+                 .map((item) => {
+                   const inActive = activeSet.has(item.id);
+                   const inPassive = passiveSet.has(item.id);
+                   return `
+                     <article class="plugin-card">
+                       <div class="plugin-head">
+                         ${
+                           item.thumbnailUrl
+                             ? `<img class="ws-thumb" src="${esc(item.thumbnailUrl)}" alt="" loading="lazy" />`
+                             : `<div class="ws-thumb plugin-icon-fallback">${icon('puzzle')}</div>`
+                         }
+                         <div style="min-width:0;flex:1">
+                           <h3 class="plugin-title" title="${esc(item.title)}">${esc(item.title)}</h3>
+                           <div class="plugin-meta">${formatCount(item.downloads)} downloads${item.author ? ` • ${esc(item.author)}` : ''}</div>
+                           <div class="ws-id-row">
+                             <button type="button" class="copy-addr" data-cf-copy="${esc(item.id)}" title="Copy CurseForge Mod ID">ID: ${esc(item.id)} ${icon('copy', 'icon-sm')}</button>
+                           </div>
+                         </div>
+                       </div>
+                       <p class="plugin-desc">${esc(item.summary || 'No description provided.')}</p>
+                       <div class="plugin-tags">
+                         ${(item.categories || []).slice(0, 3).map((c) => `<span class="badge badge-neutral">${esc(c)}</span>`).join('')}
+                         ${inActive ? `<span class="badge badge-running">Active</span>` : ''}
+                         ${inPassive ? `<span class="badge badge-starting">Passive</span>` : ''}
+                       </div>
+                       <div class="inst-foot" style="padding-top:10px;gap:6px;flex-wrap:wrap">
+                         <a class="btn btn-sm btn-ghost" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${icon('external', 'icon-sm')} CurseForge</a>
+                         ${
+                           canWrite
+                             ? `${
+                                 inActive
+                                   ? `<button type="button" class="btn btn-sm btn-ok" data-cf-action="remove_active" data-cf-id="${esc(item.id)}">✓ Active</button>`
+                                   : `<button type="button" class="btn btn-sm btn-primary" data-cf-action="add_active" data-cf-id="${esc(item.id)}">${icon('plus', 'icon-sm')} Active</button>`
+                               }
+                                ${
+                                  inPassive
+                                    ? `<button type="button" class="btn btn-sm btn-ok" data-cf-action="remove_passive" data-cf-id="${esc(item.id)}">✓ Passive</button>`
+                                    : `<button type="button" class="btn btn-sm" data-cf-action="add_passive" data-cf-id="${esc(item.id)}">Passive</button>`
+                                }`
+                             : ''
+                         }
+                       </div>
+                     </article>`;
+                 })
+                 .join('')}
+             </div>`
+          : `<div class="empty-state">
+               ${icon('puzzle', 'icon-lg')}
+               <p>${
+                 cf.configured
+                   ? 'No CurseForge mods matched that search. Try a different keyword or paste a numeric Mod ID.'
+                   : 'Live browsing is waiting for the optional <code class="mono">CF_API_KEY</code> secret — use <strong>Quick-add CurseForge Mod ID(s)</strong> above or browse on CurseForge directly.'
+               }</p>
+             </div>`
+    }
+  `;
+
+  const renderChipList = (ids, removeAction) =>
+    ids.length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+           ${ids
+             .map((id) => {
+               const meta = itemMeta.get(id);
+               const label = meta && meta.title !== 'CurseForge Mod ' + id ? `${meta.title} (${id})` : id;
+               return `<span class="badge badge-neutral" style="display:inline-flex;align-items:center;gap:6px;padding:5px 9px">
+                         <span class="mono" style="font-size:0.78rem">${esc(label)}</span>
+                         ${canWrite ? `<button type="button" class="btn-ghost" data-cf-action="${removeAction}" data-cf-id="${esc(id)}" aria-label="Remove ${esc(id)}" style="border:none;padding:0 2px;cursor:pointer;color:var(--text-muted);line-height:1">✕</button>` : ''}
+                       </span>`;
+             })
+             .join('')}
+         </div>`
+      : `<p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px">No mod IDs configured yet.</p>`;
+
+  const installedHtml = `
+    <div style="display:grid;gap:14px">
+      <div class="card" style="padding:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <strong style="font-size:0.95rem">Active Mods (<code class="mono">modslist</code>)</strong>
+            <div style="font-size:0.78rem;color:var(--text-muted)">Loaded in order via <code class="mono">-mods=...</code> on startup.</div>
+          </div>
+          ${cf.modsIds.length ? `<button type="button" class="btn btn-sm" id="cf-copy-active-flag">${icon('copy', 'icon-sm')} Copy -mods Flag</button>` : ''}
+        </div>
+        ${renderChipList(cf.modsIds, 'remove_active')}
+        ${canWrite ? `<textarea class="textarea mono" id="cf-active-textarea" rows="3" placeholder="Paste comma, space, or newline separated CurseForge Mod IDs (e.g. 900062,893657)">${esc(cf.modsIds.join(','))}</textarea>` : ''}
+      </div>
+
+      <div class="card" style="padding:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <strong style="font-size:0.95rem">Passive Mods (<code class="mono">passivemodslist</code>)</strong>
+            <div style="font-size:0.78rem;color:var(--text-muted)">Loaded passively via <code class="mono">-passivemods=...</code> (automatically disabled if empty so AMP always boots cleanly).</div>
+          </div>
+          ${cf.passiveIds.length ? `<button type="button" class="btn btn-sm" id="cf-copy-passive-flag">${icon('copy', 'icon-sm')} Copy -passivemods Flag</button>` : ''}
+        </div>
+        ${renderChipList(cf.passiveIds, 'remove_passive')}
+        ${canWrite ? `<textarea class="textarea mono" id="cf-passive-textarea" rows="2" placeholder="Optional passive CurseForge Mod IDs (e.g. 927090)">${esc(cf.passiveIds.join(','))}</textarea>` : ''}
+      </div>
+
+      ${
+        canWrite
+          ? `<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+               <button type="button" class="btn btn-primary" id="cf-save-both-btn">${icon('check', 'icon-sm')} Save Mod Lists to AMP</button>
+             </div>`
+          : ''
+      }
+    </div>
+  `;
+
+  const copyText = async (txt, msg) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast(msg, 'ok');
+    } catch {
+      toast('Clipboard unavailable — please copy manually.', 'error');
+    }
+  };
+
+  return {
+    bannerHtml,
+    contentHtml: p.subTab === 'installed' ? installedHtml : browseHtml,
+    bind: () => {
+      container.querySelector('#cf-search-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        cf.query = container.querySelector('#cf-query').value.trim();
+        await searchCurseForgeCatalog(1);
+        onRerender();
+      });
+      container.querySelector('#cf-sort')?.addEventListener('change', async (e) => {
+        cf.sort = e.target.value;
+        await searchCurseForgeCatalog(1);
+        onRerender();
+      });
+      container.querySelector('#cf-prev-btn')?.addEventListener('click', async () => {
+        if (cf.page > 1) { await searchCurseForgeCatalog(cf.page - 1); onRerender(); }
+      });
+      container.querySelector('#cf-next-btn')?.addEventListener('click', async () => {
+        if (cf.page < cf.totalPages) { await searchCurseForgeCatalog(cf.page + 1); onRerender(); }
+      });
+
+      let quickTarget = 'add_active';
+      container.querySelectorAll('[data-cf-target]').forEach((b) => {
+        b.addEventListener('click', () => { quickTarget = b.dataset.cfTarget; });
+      });
+      container.querySelector('#cf-quick-add-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const raw = container.querySelector('#cf-quick-id').value.trim();
+        if (!raw) return;
+        try {
+          const res = await api.updateCurseForgeMods(p.instanceId, { action: quickTarget, modId: raw });
+          toast(`Saved to AMP (${res.modsIds.length} active, ${res.passiveIds.length} passive).`, 'ok');
+          await loadCurseForgeMods(p.instanceId);
+          onRerender();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      container.querySelectorAll('[data-cf-copy]').forEach((btn) => {
+        btn.onclick = () => copyText(btn.dataset.cfCopy, `Copied ID ${btn.dataset.cfCopy}.`);
+      });
+      container.querySelector('#cf-copy-active-flag')?.addEventListener('click', () =>
+        copyText(`-mods=${cf.modsIds.join(',')}`, 'Copied -mods flag.')
+      );
+      container.querySelector('#cf-copy-passive-flag')?.addEventListener('click', () =>
+        copyText(`-passivemods=${cf.passiveIds.join(',')}`, 'Copied -passivemods flag.')
+      );
+
+      container.querySelectorAll('[data-cf-action]').forEach((btn) => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            const res = await api.updateCurseForgeMods(p.instanceId, {
+              action: btn.dataset.cfAction,
+              modId: btn.dataset.cfId,
+            });
+            toast(`Updated CurseForge list (${res.modsIds.length} active, ${res.passiveIds.length} passive).`, 'ok');
+            await loadCurseForgeMods(p.instanceId);
+            onRerender();
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        };
+      });
+
+      container.querySelector('#cf-save-both-btn')?.addEventListener('click', async () => {
+        const modsIds = container.querySelector('#cf-active-textarea')?.value ?? '';
+        const passiveIds = container.querySelector('#cf-passive-textarea')?.value ?? '';
+        try {
+          const res = await api.updateCurseForgeMods(p.instanceId, { action: 'set', modsIds, passiveIds });
+          toast(`Saved CurseForge lists (${res.modsIds.length} active, ${res.passiveIds.length} passive).`, 'ok');
+          await loadCurseForgeMods(p.instanceId);
+          onRerender();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    },
+  };
+}
+
 export function renderPlugins(container, { onRerender }) {
   if (!hasPerm('files:read')) {
     container.innerHTML = `<div class="empty-state">${icon('lock', 'icon-lg')}<p>Your account does not have access to browse or manage plugins and mods.</p></div>`;
@@ -630,7 +973,12 @@ export function renderPlugins(container, { onRerender }) {
   let contentHtml = '';
   let bindSub = () => {};
 
-  if (activeSource === 'workshop') {
+  if (activeSource === 'curseforge') {
+    const cfUI = renderCurseForgeSection(container, { selectedInst, onRerender });
+    bannerHtml = cfUI.bannerHtml;
+    contentHtml = cfUI.contentHtml;
+    bindSub = cfUI.bind;
+  } else if (activeSource === 'workshop') {
     const wsUI = renderWorkshopSection(container, { selectedInst, onRerender });
     bannerHtml = wsUI.bannerHtml;
     contentHtml = wsUI.contentHtml;
@@ -834,11 +1182,18 @@ export function renderPlugins(container, { onRerender }) {
     };
   }
 
-  const subBrowseLabel = activeSource === 'workshop' ? 'Browse Workshop' : 'Browse & Install';
+  const subBrowseLabel =
+    activeSource === 'curseforge'
+      ? 'Browse CurseForge'
+      : activeSource === 'workshop'
+        ? 'Browse Workshop'
+        : 'Browse & Install';
   const subInstalledLabel =
-    activeSource === 'workshop'
-      ? `Added Mod IDs (${p.workshop.addedIds.length})`
-      : `Installed (${p.installed.length})`;
+    activeSource === 'curseforge'
+      ? `Configured IDs (${p.curseforge.modsIds.length + p.curseforge.passiveIds.length})`
+      : activeSource === 'workshop'
+        ? `Added Mod IDs (${p.workshop.addedIds.length})`
+        : `Installed (${p.installed.length})`;
 
   container.innerHTML = `
     <div class="toolbar">
@@ -850,6 +1205,7 @@ export function renderPlugins(container, { onRerender }) {
         <div class="seg-control" role="tablist" aria-label="Catalog source">
           <button type="button" class="seg-btn ${activeSource === 'modrinth' ? 'active' : ''}" data-pl-src="modrinth">Modrinth</button>
           <button type="button" class="seg-btn ${activeSource === 'workshop' ? 'active' : ''}" data-pl-src="workshop">Steam Workshop</button>
+          <button type="button" class="seg-btn ${activeSource === 'curseforge' ? 'active' : ''}" data-pl-src="curseforge">CurseForge</button>
         </div>
         <div class="seg-control" role="tablist" aria-label="Plugins sections">
           <button type="button" class="seg-btn ${p.subTab === 'browse' ? 'active' : ''}" data-pl-sub="browse">${esc(subBrowseLabel)}</button>
@@ -874,10 +1230,15 @@ export function renderPlugins(container, { onRerender }) {
     btn.onclick = async () => {
       p.source = btn.dataset.plSrc;
       p.subTab = 'browse';
-      if (p.source === 'workshop') {
+      if (p.source === 'curseforge') {
+        await Promise.all([
+          loadCurseForgeMods(p.instanceId),
+          !p.curseforge.loadedOnce ? searchCurseForgeCatalog(1) : Promise.resolve(),
+        ]);
+      } else if (p.source === 'workshop') {
         if (!p.workshop.appId) p.workshop.appId = guessSteamAppId(selectedInst);
         await loadWorkshopMods(p.instanceId);
-        if (p.workshop.appId && p.workshop.loadedAppId !== p.workshop.appId) {
+        if (p.workshop.appId && p.workshop.appId !== '2399830' && p.workshop.loadedAppId !== p.workshop.appId) {
           await searchWorkshopCatalog(1);
         }
       } else {
@@ -892,7 +1253,8 @@ export function renderPlugins(container, { onRerender }) {
     btn.onclick = async () => {
       p.subTab = btn.dataset.plSub;
       if (p.subTab === 'installed') {
-        if (activeSource === 'workshop') await loadWorkshopMods(p.instanceId);
+        if (activeSource === 'curseforge') await loadCurseForgeMods(p.instanceId);
+        else if (activeSource === 'workshop') await loadWorkshopMods(p.instanceId);
         else await loadInstalledPlugins(p.instanceId);
       }
       onRerender();
@@ -900,9 +1262,12 @@ export function renderPlugins(container, { onRerender }) {
   });
 
   container.querySelector('#pl-refresh-btn').onclick = async () => {
-    if (activeSource === 'workshop') {
+    if (activeSource === 'curseforge') {
+      await loadCurseForgeMods(p.instanceId);
+      if (p.subTab === 'browse') await searchCurseForgeCatalog();
+    } else if (activeSource === 'workshop') {
       await loadWorkshopMods(p.instanceId);
-      if (p.subTab === 'browse') await searchWorkshopCatalog();
+      if (p.subTab === 'browse' && p.workshop.appId !== '2399830') await searchWorkshopCatalog();
     } else {
       await loadInstalledPlugins(p.instanceId);
       if (p.subTab === 'browse') await searchModrinthCatalog();
