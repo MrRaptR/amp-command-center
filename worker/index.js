@@ -1753,29 +1753,36 @@ async function handleApi(req, env, urlObj, ctx) {
   }
 
   const CF_APP_NODES = {
-    modslist: 'GenericModule.App.AppSettings.modslist',
-    mods: 'GenericModule.App.AppSettings.mods',
-    passivemodslist: 'GenericModule.App.AppSettings.passivemodslist',
-    passivemods: 'GenericModule.App.AppSettings.passivemods',
+    modslist: 'Meta.GenericModule.modslist',
+    mods: 'Meta.GenericModule.mods',
+    passivemodslist: 'Meta.GenericModule.passivemodslist',
+    passivemods: 'Meta.GenericModule.passivemods',
   };
 
   async function readAmpCurseForgeState(sess) {
-    // 1. Official AMP GenericModule per-field nodes: GenericModule.App.AppSettings.<field>
-    try {
-      const mRes = await sess.call('Core/GetConfig', { node: CF_APP_NODES.modslist });
-      let pVal = '';
+    // 1. Official AMP GenericModule manifest nodes: Meta.GenericModule.<field>
+    for (const [mode, prefix] of [
+      ['meta', 'Meta.GenericModule.'],
+      ['nodes', 'GenericModule.App.AppSettings.'],
+      ['custom', 'GenericModule.Custom.'],
+    ]) {
       try {
-        const pRes = await sess.call('Core/GetConfig', { node: CF_APP_NODES.passivemodslist });
-        pVal = String(pRes?.value ?? pRes?.result ?? '');
-      } catch { /* passivemodslist optional */ }
-      return {
-        mode: 'nodes',
-        supported: true,
-        modslist: String(mRes?.value ?? mRes?.result ?? ''),
-        passivemodslist: pVal,
-        settings: null,
-      };
-    } catch { /* try JSON blob or alternate nodes */ }
+        const mRes = await sess.call('Core/GetConfig', { node: prefix + 'modslist' });
+        let pVal = '';
+        try {
+          const pRes = await sess.call('Core/GetConfig', { node: prefix + 'passivemodslist' });
+          pVal = String(pRes?.value ?? pRes?.result ?? '');
+        } catch { /* passivemodslist optional */ }
+        return {
+          mode,
+          prefix,
+          supported: true,
+          modslist: String(mRes?.value ?? mRes?.result ?? ''),
+          passivemodslist: pVal,
+          settings: null,
+        };
+      } catch { /* try next prefix */ }
+    }
 
     // 2. Fallback: GenericModule.App.AppSettings JSON blob
     try {
@@ -1785,6 +1792,7 @@ async function handleApi(req, env, urlObj, ctx) {
       if ('modslist' in obj || 'passivemodslist' in obj) {
         return {
           mode: 'blob',
+          prefix: '',
           supported: true,
           modslist: String(obj.modslist || ''),
           passivemodslist: String(obj.passivemodslist || ''),
@@ -1793,25 +1801,8 @@ async function handleApi(req, env, urlObj, ctx) {
       }
     } catch { /* ignore */ }
 
-    // 3. Fallback: check GenericModule.Custom.* nodes
-    try {
-      const mRes = await sess.call('Core/GetConfig', { node: 'GenericModule.Custom.modslist' });
-      let pVal = '';
-      try {
-        const pRes = await sess.call('Core/GetConfig', { node: 'GenericModule.Custom.passivemodslist' });
-        pVal = String(pRes?.value ?? pRes?.result ?? '');
-      } catch { /* optional */ }
-      return {
-        mode: 'custom',
-        supported: true,
-        modslist: String(mRes?.value ?? mRes?.result ?? ''),
-        passivemodslist: pVal,
-        settings: null,
-      };
-    } catch { /* ignore */ }
-
-    // 4. Not an ARK SA / CurseForge-configured GenericModule instance
-    return { mode: 'none', supported: false, modslist: '', passivemodslist: '', settings: null };
+    // 3. Not an ARK SA / CurseForge-configured GenericModule instance
+    return { mode: 'none', prefix: '', supported: false, modslist: '', passivemodslist: '', settings: null };
   }
 
   async function writeAmpCurseForgeState(sess, ampState, nextActive, nextPassive) {
@@ -1820,22 +1811,14 @@ async function handleApi(req, env, urlObj, ctx) {
     const modsFlag = nextActive.length > 0 ? '-mods={{modslist}} ' : '';
     const passiveFlag = nextPassive.length > 0 ? '-passivemods={{passivemodslist}} ' : '';
 
-    if (ampState.mode === 'nodes') {
-      await sess.call('Core/SetConfig', { node: CF_APP_NODES.modslist, value: activeCsv });
-      await sess.call('Core/SetConfig', { node: CF_APP_NODES.mods, value: modsFlag });
+    if (ampState.mode === 'meta' || ampState.mode === 'nodes' || ampState.mode === 'custom') {
+      const prefix = ampState.prefix || (ampState.mode === 'meta' ? 'Meta.GenericModule.' : ampState.mode === 'custom' ? 'GenericModule.Custom.' : 'GenericModule.App.AppSettings.');
+      await sess.call('Core/SetConfig', { node: prefix + 'modslist', value: activeCsv });
+      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: modsFlag });
       try {
-        await sess.call('Core/SetConfig', { node: CF_APP_NODES.passivemodslist, value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: CF_APP_NODES.passivemods, value: passiveFlag });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemodslist', value: passiveCsv });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: passiveFlag });
       } catch { /* passivemods optional */ }
-      return;
-    }
-    if (ampState.mode === 'custom') {
-      await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.modslist', value: activeCsv });
-      await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.mods', value: modsFlag });
-      try {
-        await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.passivemodslist', value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: 'GenericModule.Custom.passivemods', value: passiveFlag });
-      } catch { /* optional */ }
       return;
     }
     if (ampState.mode === 'blob' && ampState.settings) {
