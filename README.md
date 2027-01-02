@@ -251,7 +251,8 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
-- **2027-01-02** — Add AMP-style per-instance Server Settings editor tab
+- **2027-01-02** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
+- **2027-01-01** — Add AMP-style per-instance Server Settings editor tab
 - **2027-01-01** — Add CurseForge mod manager for ARK Survival Ascended
 - **2027-01-01** — Add Copy button to Delete Instance confirmation modal
 - **2027-01-01** — Move Demo toggle to single-click topbar slider
@@ -265,5 +266,4 @@ local edits (testing branch)
 - **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
 - **2027-01-01** — Mobile-friendly responsive layout (100dvh, safe areas, backdrop drawer, 16px inputs)
 - **2027-01-01** — Viewer-to-Editor upgrade requests & Editor-to-Admin instance creation queue
-- **2027-01-01** — Self-service viewer-only account registration (starter account buttons removed)
 <!-- AUTO_FEATURES_END -->

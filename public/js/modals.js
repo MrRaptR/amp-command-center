@@ -854,7 +854,7 @@ export function openReviewRequestModal(reqItem, { instances = [], onReviewed }) 
     : `
         <div class="info-banner" style="margin-bottom:12px">
           ${icon('server', 'icon-sm')}
-          <span>Approving will immediately queue <strong>${esc(reqItem.payload?.friendlyName)}</strong> (${esc(reqItem.payload?.gameName || reqItem.payload?.appId)}) in AMP${reqItem.payload?.subdomain ? ` at <code class="mono">${esc(reqItem.payload.subdomain)}.domain.com</code>` : ''}.</span>
+          <span>Approving will immediately queue <strong>${esc(reqItem.payload?.friendlyName)}</strong> (${esc(reqItem.payload?.gameName || reqItem.payload?.appId)}) in AMP${reqItem.payload?.subdomain ? ` at <code class="mono">${esc(reqItem.payload.subdomain)}.domain.com</code>` : ''} and automatically grant <strong>${esc(reqItem.requesterUsername)}</strong> access to it.</span>
         </div>
       `;
 

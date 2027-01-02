@@ -217,6 +217,8 @@ async function switchOperatingMode(nextMode) {
     state.settings.items = [];
     state.settings.dirty = {};
     state.analytics.selectedInstanceId = null;
+    state.analytics.overview = null;
+    state.analytics.detail = null;
     await refreshInstances();
     if (state.activeTab === 'files' && state.instances[0]) {
       await loadFileDirectory(state.instances[0].id, '');

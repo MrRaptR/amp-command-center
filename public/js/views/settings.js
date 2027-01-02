@@ -19,6 +19,7 @@ export async function loadSettings(targetInstanceId = null) {
   try {
     const res = await api.getAmpSettings(instId);
     st.source = res.source || 'demo';
+    st.scope = res.scope || 'game-only';
     st.items = Array.isArray(res.settings) ? res.settings : [];
     st.categories = Array.isArray(res.categories) ? res.categories : [];
     if (st.selectedCategory !== 'all' && !st.categories.includes(st.selectedCategory)) {
@@ -124,7 +125,7 @@ export function renderSettings(container, { onRerender }) {
 
     <div class="info-banner" style="margin-bottom:14px">
       ${icon('settings', 'icon-sm')}
-      <span><strong>${st.source === 'amp' ? 'Live AMP Configuration' : 'Demo Sandbox Configuration'}:</strong> Edit game and server settings directly through AMP's schema. Some changes require restarting the instance to take effect.</span>
+      <span><strong>${st.source === 'amp' ? (st.scope === 'game-only' ? 'Game Configs Only (Editorial Access)' : 'Live AMP Configuration') : 'Demo Sandbox Configuration'}:</strong> ${st.scope === 'game-only' ? 'Showing editable game configuration variables for your assigned instance (AMP system, backup, security, and update settings are admin-only).' : 'Edit game and server settings directly through AMP\'s schema.'} Some changes require restarting the instance to take effect.</span>
     </div>
 
     ${
@@ -152,7 +153,7 @@ export function renderSettings(container, { onRerender }) {
       st.loading
         ? `<div class="empty-state"><p>Loading instance settings from AMP...</p></div>`
         : filtered.length === 0
-          ? `<div class="empty-state">${icon('settings', 'icon-lg')}<p>No configurable settings matched your filter.</p></div>`
+          ? `<div class="empty-state">${icon('settings', 'icon-lg')}<p>${st.query || st.selectedCategory !== 'all' ? 'No configurable settings matched your filter.' : (st.scope === 'game-only' ? 'No editable game configuration settings are exposed for this instance.' : 'No configurable AMP settings were returned for this instance.')}</p>${st.query || st.selectedCategory !== 'all' ? `<button type="button" class="btn btn-sm" id="st-clear-filters-btn">Clear Filters</button>` : ''}</div>`
           : Array.from(grouped.entries())
               .map(
                 ([cat, items]) => `
@@ -204,6 +205,12 @@ export function renderSettings(container, { onRerender }) {
 
   container.querySelector('#st-refresh-btn')?.addEventListener('click', async () => {
     await loadSettings(st.instanceId);
+    onRerender();
+  });
+
+  container.querySelector('#st-clear-filters-btn')?.addEventListener('click', () => {
+    st.query = '';
+    st.selectedCategory = 'all';
     onRerender();
   });
 

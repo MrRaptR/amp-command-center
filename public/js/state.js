@@ -71,6 +71,7 @@ export const state = {
   settings: {
     instanceId: null,
     source: 'demo',
+    scope: 'game-only',
     items: [],
     categories: [],
     selectedCategory: 'all',
