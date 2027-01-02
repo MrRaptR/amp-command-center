@@ -251,6 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-02** — Sync live Worker (CurseForge, Server Settings, ARK INI rates, speed leveling toggle)
 - **2027-01-01** — Expose ARK SA gameplay rates and multipliers in Server Settings
 - **2027-01-01** — Add UniFi OS automatic AMP port-forwarding sync script
 - **2027-01-01** — Scope editor settings to game configs, auto-assign approved requests, open read-only analytics
@@ -265,5 +266,4 @@ local edits (testing branch)
 - **2027-01-01** — Add testing branch workflow and automated CI suite
 - **2027-01-01** — Auto-update README with major features
 - **2027-01-01** — Quarantine Room sanitizer pipeline & automated GitHub Actions leak gate
-- **2027-01-01** — Admin Delete Instance with type-to-confirm safety lock and protected DNS cleanup
 <!-- AUTO_FEATURES_END -->
