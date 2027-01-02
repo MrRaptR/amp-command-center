@@ -1759,6 +1759,14 @@ async function handleApi(req, env, urlObj, ctx) {
     passivemods: 'Meta.GenericModule.passivemods',
   };
 
+  function extractAmpConfigValue(res) {
+    if (res === null || res === undefined) return '';
+    if (typeof res === 'string' || typeof res === 'number' || typeof res === 'boolean') return String(res);
+    const inner = res.result && typeof res.result === 'object' ? res.result : res;
+    const v = inner.CurrentValue ?? inner.currentValue ?? inner.Value ?? inner.value ?? res.CurrentValue ?? res.Value ?? res.value ?? res.result ?? '';
+    return (v && typeof v === 'object') ? '' : String(v);
+  }
+
   async function readAmpCurseForgeState(sess) {
     // 1. Official AMP GenericModule manifest nodes: Meta.GenericModule.<field>
     for (const [mode, prefix] of [
@@ -1771,13 +1779,13 @@ async function handleApi(req, env, urlObj, ctx) {
         let pVal = '';
         try {
           const pRes = await sess.call('Core/GetConfig', { node: prefix + 'passivemodslist' });
-          pVal = String(pRes?.value ?? pRes?.result ?? '');
+          pVal = extractAmpConfigValue(pRes);
         } catch { /* passivemodslist optional */ }
         return {
           mode,
           prefix,
           supported: true,
-          modslist: String(mRes?.value ?? mRes?.result ?? ''),
+          modslist: extractAmpConfigValue(mRes),
           passivemodslist: pVal,
           settings: null,
         };
@@ -1787,7 +1795,7 @@ async function handleApi(req, env, urlObj, ctx) {
     // 2. Fallback: GenericModule.App.AppSettings JSON blob
     try {
       const rawRes = await sess.call('Core/GetConfig', { node: 'GenericModule.App.AppSettings' });
-      const rawVal = rawRes?.value ?? rawRes?.result ?? rawRes;
+      const rawVal = rawRes?.CurrentValue ?? rawRes?.Value ?? rawRes?.value ?? rawRes?.result ?? rawRes;
       const obj = typeof rawVal === 'string' ? (rawVal.trim() ? JSON.parse(rawVal) : {}) : (rawVal && typeof rawVal === 'object' ? { ...rawVal } : {});
       if ('modslist' in obj || 'passivemodslist' in obj) {
         return {
@@ -1808,16 +1816,20 @@ async function handleApi(req, env, urlObj, ctx) {
   async function writeAmpCurseForgeState(sess, ampState, nextActive, nextPassive) {
     const activeCsv = nextActive.join(',');
     const passiveCsv = nextPassive.join(',');
+    const modsBool = nextActive.length > 0 ? 'true' : 'false';
+    const passiveBool = nextPassive.length > 0 ? 'true' : 'false';
     const modsFlag = nextActive.length > 0 ? '-mods={{modslist}} ' : '';
     const passiveFlag = nextPassive.length > 0 ? '-passivemods={{passivemodslist}} ' : '';
 
     if (ampState.mode === 'meta' || ampState.mode === 'nodes' || ampState.mode === 'custom') {
       const prefix = ampState.prefix || (ampState.mode === 'meta' ? 'Meta.GenericModule.' : ampState.mode === 'custom' ? 'GenericModule.Custom.' : 'GenericModule.App.AppSettings.');
+      const flagVal = ampState.mode === 'meta' ? modsBool : modsFlag;
+      const pFlagVal = ampState.mode === 'meta' ? passiveBool : passiveFlag;
       await sess.call('Core/SetConfig', { node: prefix + 'modslist', value: activeCsv });
-      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: modsFlag });
+      await sess.call('Core/SetConfig', { node: prefix + 'mods', value: flagVal });
       try {
         await sess.call('Core/SetConfig', { node: prefix + 'passivemodslist', value: passiveCsv });
-        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: passiveFlag });
+        await sess.call('Core/SetConfig', { node: prefix + 'passivemods', value: pFlagVal });
       } catch { /* passivemods optional */ }
       return;
     }
