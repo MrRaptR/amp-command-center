@@ -1929,7 +1929,15 @@ async function handleApi(req, env, urlObj, ctx) {
     { file: 'game', section: '/Script/ShooterGame.ShooterGameMode', key: 'bAllowFlyerSpeedLeveling', category: 'Breeding & Loot', displayName: 'Allow Flyer Speed Leveling', description: 'Allow investing stat points into flyer movement speed.', inputType: 'checkbox', defaultValue: 'False' },
     { file: 'game', section: '/Script/ShooterGame.ShooterGameMode', key: 'bDisableStructurePlacementCollision', category: 'Breeding & Loot', displayName: 'Allow Structure Clipping', description: 'Disable collision checks when placing structures into terrain.', inputType: 'checkbox', defaultValue: 'False' },
     { file: 'game', section: '/Script/ShooterGame.ShooterGameMode', key: 'bUseSingleplayerSettings', category: 'Breeding & Loot', displayName: 'Singleplayer Settings Preset', description: 'Apply ARK built-in singleplayer boost multipliers.', inputType: 'checkbox', defaultValue: 'False' },
+
+    // Game.ini -> [/Script/ShooterGame.ShooterGameMode] (player per-level stats)
+    { file: 'game', section: '/Script/ShooterGame.ShooterGameMode', key: 'PerLevelStatsMultiplier_Player[9]', category: 'Player Stats', displayName: 'Player Movement Speed / Level (%)', description: 'Movement speed gained per level-up point (default 1.5%/level, up to 100%/level). Requires Allow Speed Leveling enabled. Saved as Game.ini multiplier (value ÷ 1.5).', inputType: 'range', defaultValue: '1', min: 1.5, max: 100, step: 0.5, scale: 1.5, unit: '%/level' },
+    { file: 'game', section: '/Script/ShooterGame.ShooterGameMode', key: 'PerLevelStatsMultiplier_Player[7]', category: 'Player Stats', displayName: 'Player Weight / Level', description: 'Carry weight gained per level-up point (default 10/level, up to 100/level). Saved as Game.ini multiplier (value ÷ 10).', inputType: 'range', defaultValue: '1', min: 10, max: 100, step: 1, scale: 10, unit: '/level' },
   ];
+
+  function formatCleanNumber(n, decimals = 4) {
+    return Number(Number(n).toFixed(decimals)).toString();
+  }
 
   const ARK_INI_MAP = new Map(ARK_INI_FIELDS.map((f) => ['ini:' + f.file + ':' + f.key, f]));
 
@@ -2035,8 +2043,11 @@ async function handleApi(req, env, urlObj, ctx) {
       const rawVal = rawKey ? map[rawKey] : f.defaultValue;
       const val = f.inputType === 'checkbox'
         ? (/^(true|1|yes|on)$/i.test(String(rawVal)) ? 'true' : 'false')
-        : String(rawVal);
-      return {
+        : f.scale
+          ? formatCleanNumber((Number.isFinite(Number(rawVal)) ? Number(rawVal) : Number(f.defaultValue)) * f.scale, 2)
+          : String(rawVal);
+      const displayDefault = f.scale ? formatCleanNumber(Number(f.defaultValue) * f.scale, 2) : f.defaultValue;
+      const item = {
         node: 'ini:' + f.file + ':' + f.key,
         category: f.category,
         subcategory: f.file === 'gus' ? 'GameUserSettings.ini' : 'Game.ini',
@@ -2044,13 +2055,18 @@ async function handleApi(req, env, urlObj, ctx) {
         description: f.description,
         inputType: f.inputType,
         value: val,
-        defaultValue: f.defaultValue,
-        placeholder: f.defaultValue,
+        defaultValue: displayDefault,
+        placeholder: displayDefault,
         enumValues: {},
         readOnly: false,
         isGameConfig: true,
         hasValue: Boolean(rawKey),
       };
+      if (f.min !== undefined) item.min = f.min;
+      if (f.max !== undefined) item.max = f.max;
+      if (f.step !== undefined) item.step = f.step;
+      if (f.unit) item.unit = f.unit;
+      return item;
     });
     return { found: true, dir, items };
   }
@@ -2319,9 +2335,20 @@ async function handleApi(req, env, urlObj, ctx) {
             failed.push({ node, error: 'Unknown or protected INI setting.' });
             continue;
           }
-          const formatted = spec.inputType === 'checkbox'
-            ? (/^(true|1|yes|on)$/i.test(val) ? 'True' : 'False')
-            : val.replace(/[\r\n]+/g, '').trim();
+          let formatted;
+          if (spec.inputType === 'checkbox') {
+            formatted = /^(true|1|yes|on)$/i.test(val) ? 'True' : 'False';
+          } else if (spec.scale) {
+            const parsed = Number(val);
+            if (!Number.isFinite(parsed)) {
+              failed.push({ node, error: 'Value must be a valid number.' });
+              continue;
+            }
+            const clamped = Math.min(spec.max ?? parsed, Math.max(spec.min ?? parsed, parsed));
+            formatted = formatCleanNumber(clamped / spec.scale, 4);
+          } else {
+            formatted = val.replace(/[\r\n]+/g, '').trim();
+          }
           if (spec.file === 'gus') gusUpdates[spec.key] = formatted;
           else gameUpdates[spec.key] = formatted;
         } else {
