@@ -1,0 +1,15 @@
+[Unit]
+Description=AMP Command Center Single-Message Discord Status Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/discord-amp-status-bot.py --env /etc/amp-discord-bot.env
+Restart=always
+RestartSec=10
+StateDirectory=amp-discord-bot
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
