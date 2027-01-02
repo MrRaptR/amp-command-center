@@ -61,7 +61,7 @@ function renderFieldControl(item, currentVal, canWrite) {
     return `<textarea class="textarea mono" id="${id}" data-cfg-node="${esc(item.node)}" data-cfg-type="textarea" rows="3" placeholder="${esc(item.placeholder || '')}" ${disabled}>${esc(currentVal)}</textarea>`;
   }
   if (item.inputType === 'number') {
-    return `<input class="input tabular" id="${id}" type="number" data-cfg-node="${esc(item.node)}" data-cfg-type="number" value="${esc(currentVal)}" placeholder="${esc(item.placeholder || '')}" style="max-width:220px" ${disabled} />`;
+    return `<input class="input tabular" id="${id}" type="number" step="any" data-cfg-node="${esc(item.node)}" data-cfg-type="number" value="${esc(currentVal)}" placeholder="${esc(item.placeholder || '')}" style="max-width:220px" ${disabled} />`;
   }
   if (item.inputType === 'password') {
     return `<input class="input" id="${id}" type="password" autocomplete="new-password" data-cfg-node="${esc(item.node)}" data-cfg-type="password" value="" placeholder="${item.hasValue ? 'Saved — enter new value to replace' : 'Enter value'}" style="max-width:440px" ${disabled} />`;
