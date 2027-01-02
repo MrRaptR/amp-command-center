@@ -100,6 +100,48 @@ def http_json(
         return exc.code, body
 
 
+def format_uptime(raw: Any) -> str:
+    if not raw:
+        return "—"
+    if isinstance(raw, (int, float)):
+        secs = int(max(0, raw))
+    else:
+        s = str(raw).strip()
+        if not s:
+            return "—"
+        days = 0
+        if "." in s and s.split(".", 1)[0].isdigit() and ":" in s:
+            d_part, s = s.split(".", 1)
+            days = int(d_part)
+        parts = s.split(":")
+        if len(parts) == 3 and all(p.split(".")[0].isdigit() for p in parts):
+            hrs = int(parts[0])
+            mins = int(parts[1])
+            secs = days * 86400 + hrs * 3600 + mins * 60 + int(float(parts[2]))
+        else:
+            return s
+    days, rem = divmod(secs, 86400)
+    hrs, rem = divmod(rem, 3600)
+    mins, _ = divmod(rem, 60)
+    if days > 0:
+        return f"{days}d {hrs}h {mins}m"
+    if hrs > 0:
+        return f"{hrs}h {mins}m"
+    if mins > 0:
+        return f"{mins}m"
+    return f"{secs}s"
+
+
+def player_bar(online: int, maximum: int, width: int = 10) -> str:
+    if maximum <= 0:
+        return ""
+    ratio = min(1.0, max(0.0, online / maximum))
+    filled = int(round(ratio * width))
+    if online > 0 and filled == 0:
+        filled = 1
+    return "█" * filled + "░" * (width - filled)
+
+
 class AmpClient:
     def __init__(self, base_url: str, username: str, password: str) -> None:
         self.base_url = base_url.rstrip("/")
@@ -180,6 +222,7 @@ class AmpClient:
                 running = bool(inst.get("Running"))
                 app_state = inst.get("AppState")
                 metrics = inst.get("Metrics") if isinstance(inst.get("Metrics"), dict) else {}
+                uptime_raw = inst.get("Uptime")
 
                 if running and inst_id:
                     try:
@@ -189,6 +232,8 @@ class AmpClient:
                                 app_state = live["State"]
                             if isinstance(live.get("Metrics"), dict):
                                 metrics = live["Metrics"]
+                            if live.get("Uptime"):
+                                uptime_raw = live["Uptime"]
                     except Exception as exc:
                         log(f"Warning: could not fetch live status for {name}: {exc}")
 
@@ -207,6 +252,8 @@ class AmpClient:
                 if status_label != "Online":
                     players_online = 0
 
+                uptime_str = format_uptime(uptime_raw) if status_label in ("Online", "Starting", "Updating") else "Offline"
+
                 instances.append(
                     {
                         "id": inst_id,
@@ -216,6 +263,7 @@ class AmpClient:
                         "emoji": emoji,
                         "players_online": max(0, players_online),
                         "players_max": max(0, players_max),
+                        "uptime": uptime_str,
                     }
                 )
 
@@ -322,45 +370,77 @@ def build_status_embed(instances: list[dict[str, Any]], title: str) -> dict[str,
     online = sum(1 for i in instances if i["status"] == "Online")
     active = sum(1 for i in instances if i["status"] in ("Online", "Starting", "Updating", "Sleeping"))
     total_players = sum(i["players_online"] for i in instances)
+    total_slots = sum(i["players_max"] for i in instances if i["status"] == "Online")
 
     if total == 0:
         color = 0x64748B  # slate
+        headline = "⚪  No Game Instances Detected"
     elif online == total:
         color = 0x22C55E  # green
+        headline = "🟢  All Servers Online"
     elif active > 0:
         color = 0xF59E0B  # amber
+        headline = "🟡  Some Servers Offline / Starting"
     else:
         color = 0xEF4444  # red
+        headline = "🔴  All Servers Offline"
 
-    summary = (
-        f"**{online} / {total}** Online  •  **{total_players}** Player{'s' if total_players != 1 else ''} Online\n"
-        f"Last updated: <t:{now_unix}:R>"
+    player_summary = f"`{total_players} / {total_slots}`" if total_slots > 0 else f"`{total_players}`"
+    divider = "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    description = (
+        f"## {headline}\n\n"
+        f"**Servers Online:**  `{online} / {total}`\n"
+        f"**Players Online:**  {player_summary}\n"
+        f"**Last Updated:**  <t:{now_unix}:R>  •  <t:{now_unix}:T>\n"
+        f"{divider}"
     )
 
     fields: list[dict[str, Any]] = []
     if not instances:
-        fields.append({"name": "No Instances Found", "value": "No game server instances were returned by AMP.", "inline": False})
+        fields.append(
+            {
+                "name": "No Instances Found",
+                "value": ">>> AMP did not report any game server instances yet.",
+                "inline": False,
+            }
+        )
     else:
-        for inst in instances[:25]:
-            players_str = (
-                f"{inst['players_online']} / {inst['players_max']}"
-                if inst["players_max"] > 0
-                else str(inst["players_online"])
-            )
+        for idx, inst in enumerate(instances[:25]):
+            max_p = inst["players_max"]
+            cur_p = inst["players_online"]
+            if max_p > 0:
+                bar = player_bar(cur_p, max_p, width=12)
+                players_line = f"`{cur_p} / {max_p}`   `{bar}`"
+            else:
+                players_line = f"`{cur_p}`"
+
+            game_label = str(inst.get("module") or "Game Server").strip()
+            uptime_label = str(inst.get("uptime") or ("Offline" if inst["status"] != "Online" else "—"))
+            lines = [
+                f"**Status:**   {inst['emoji']} **{inst['status'].upper()}**",
+                f"**Game:**     {game_label}",
+                f"**Players:**  {players_line}",
+                f"**Uptime:**   `{uptime_label}`",
+            ]
+            # Visual breathing room between cards
+            if idx < min(len(instances), 25) - 1:
+                lines.append("\u200b")
+
             fields.append(
                 {
-                    "name": f"{inst['emoji']} {inst['name']}",
-                    "value": f"**Status:** {inst['status']}\n**Players:** {players_str}",
-                    "inline": True,
+                    "name": f"{inst['emoji']}  **{inst['name']}**",
+                    "value": ">>> " + "\n".join(lines),
+                    "inline": False,
                 }
             )
 
     return {
-        "title": title,
-        "description": summary,
+        "author": {"name": "AMP COMMAND CENTER  •  LIVE STATUS"},
+        "title": f"🖥️  {title}",
+        "description": description,
         "color": color,
         "fields": fields,
-        "footer": {"text": "Updates every 60 seconds"},
+        "footer": {"text": "Auto-updates every 60 seconds  •  Single live dashboard message"},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 

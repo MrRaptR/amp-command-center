@@ -251,6 +251,7 @@ local edits (testing branch)
 ## Recent Major Features
 
 <!-- AUTO_FEATURES_START -->
+- **2027-01-02** — Upgrade Discord status bot with larger card layout, uptime, and player bar
 - **2027-01-02** — Add single-message Discord status bot for AMP instances
 - **2027-01-01** — Add ARK SA player movement speed and weight per-level sliders
 - **2027-01-01** — Sync live Worker (CurseForge, Server Settings, ARK INI rates, speed leveling toggle)
@@ -265,5 +266,4 @@ local edits (testing branch)
 - **2027-01-01** — Enforce Quarantine Gate on testing PRs and testportal deploy
 - **2027-01-01** — Add testportal staging environment badge and auto-deploy workflow
 - **2027-01-01** — Add testing portal badge and auto-deploy workflow
-- **2027-01-01** — Add testing branch workflow and automated CI suite
 <!-- AUTO_FEATURES_END -->
