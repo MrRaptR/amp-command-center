@@ -98,6 +98,11 @@ export const api = {
   updateCurseForgeMods: (id, payload) =>
     request(`/api/curseforge/${encodeURIComponent(id)}/mods`, { method: 'POST', body: payload }),
 
+  getAmpSettings: (id) =>
+    request(`/api/amp/settings/${encodeURIComponent(id)}`),
+  saveAmpSettings: (id, changes) =>
+    request(`/api/amp/settings/${encodeURIComponent(id)}`, { method: 'POST', body: { changes } }),
+
   getAnalyticsOverview: (range = '1h') =>
     request(`/api/analytics/overview?range=${encodeURIComponent(range)}`),
   getAnalyticsInstance: (id, range = '1h') =>

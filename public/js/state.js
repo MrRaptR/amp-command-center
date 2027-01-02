@@ -68,6 +68,17 @@ export const state = {
       notice: '',
     },
   },
+  settings: {
+    instanceId: null,
+    source: 'demo',
+    items: [],
+    categories: [],
+    selectedCategory: 'all',
+    query: '',
+    dirty: {},
+    loading: false,
+    saving: false,
+  },
   analytics: {
     range: '1h',
     overview: null,
